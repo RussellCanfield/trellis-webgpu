@@ -1,0 +1,20 @@
+{
+  "shield": {
+    "provider": "sfx",
+    "prompt": "A single heavy steel sword striking a wooden shield, sharp metallic clang and a short wooden thud, close up, isolated sound effect.",
+    "duration": 3,
+    "seed": 11
+  },
+  "laser": {
+    "provider": "sfx",
+    "prompt": "A single sci-fi laser blaster shot with a descending electronic zap and a short echo.",
+    "duration": 2,
+    "seed": 11
+  },
+  "rain": {
+    "provider": "sfx",
+    "prompt": "Steady rain pattering on a tin roof, distant low rolling thunder, quiet forest ambience.",
+    "duration": 6,
+    "seed": 11
+  }
+}

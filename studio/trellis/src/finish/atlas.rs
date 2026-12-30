@@ -488,7 +488,7 @@ mod tests {
     }
 }
 
-#[cfg(feature = "diagnostics")]
+#[cfg(all(feature = "diagnostics", not(feature = "native")))]
 #[wasm_bindgen::prelude::wasm_bindgen]
 pub async fn validate_projection(host: crate::gpu::Host) -> f32 {
     let gpu = Gpu(host);

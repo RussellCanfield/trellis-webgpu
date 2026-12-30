@@ -33,8 +33,8 @@ impl Act {
     }
 }
 
-/// x[rows, k] times the transpose of weight[c, k]. Each vec4 load decodes
-/// two little-endian pairs directly from the safetensors weight buffer.
+/// x[rows, k] times the transpose of weight[c, k]. Both kernels decode
+/// weights four at a time directly from their packed storage buffers.
 #[allow(clippy::too_many_arguments)]
 pub fn linear(
     gpu: &Gpu,
@@ -81,6 +81,14 @@ pub(crate) fn linear_into(
         "BF16" => ("vec2u", "let p = w[i];
             return bitcast<vec4f>(vec4u(p.x << 16u, p.x & 0xffff0000u, p.y << 16u, p.y & 0xffff0000u));"),
         "F16" => ("vec2u", "let p = w[i]; return vec4f(unpack2x16float(p.x), unpack2x16float(p.y));"),
+        // One u32 per four signed values, followed by two BF16 maxima per
+        // word. Eight adjacent lanes in a tile share the same maximum.
+        "Q8" => {
+            assert!(k.is_multiple_of(32) && weight.len == c * k);
+            ("u32", "let pair = w[C * K4 + (i >> 4u)];
+                let max_bits = select(pair << 16u, pair & 0xffff0000u, (i & 8u) != 0u);
+                return unpack4x8snorm(w[i]) * bitcast<f32>(max_bits);")
+        }
         other => panic!("unsupported linear weight {other}"),
     };
     // Residual projections use the vec4 epilogue even for a single
@@ -219,5 +227,5 @@ pub fn attention(
     );
 }
 
-#[cfg(feature = "diagnostics")]
+#[cfg(all(feature = "diagnostics", not(feature = "native")))]
 mod diagnostics;

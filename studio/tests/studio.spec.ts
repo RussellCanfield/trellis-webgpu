@@ -56,6 +56,7 @@ test('texture toggle preserves nonmetallic geometry-only export', async ({ page 
       normals: new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]),
       indices: new Uint32Array([0, 1, 2]),
       timings: {},
+      peakStorageBytes: 0,
     })
     const bytes = await (await exportModel(asset, 'Triangle')).arrayBuffer()
     disposeAsset(asset)

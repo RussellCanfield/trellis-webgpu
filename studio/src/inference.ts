@@ -1,4 +1,7 @@
+import type { Profile } from './checkpoints'
+
 export type Job = {
+  profile: Profile
   image: Blob
   removeBackground: boolean
   steps: number
@@ -11,6 +14,7 @@ export type Result = {
   indices: Uint32Array
   normals: Float32Array
   maps?: { uv: Float32Array; baseColor: Uint8Array; metallicRoughness: Uint8Array }
+  peakStorageBytes: number
   timings: Record<string, number>
 }
 export type Reply =

@@ -6,6 +6,7 @@ mod finish;
 pub mod flow;
 mod image;
 pub mod math;
+mod rig;
 pub mod sparse;
 
 use anyhow::{ensure, Result};
@@ -44,6 +45,7 @@ impl Model {
 }
 
 // Keep the JS/WASM boundary flat so JS callers need no Rust config object.
+#[cfg(not(feature = "native"))]
 #[allow(clippy::too_many_arguments)]
 #[wasm_bindgen]
 pub async fn generate(
@@ -191,4 +193,21 @@ async fn run(
         v[2] = -y;
     }
     Ok(model)
+}
+
+#[cfg(feature = "native")]
+pub async fn native(rgba: &[u8], width: usize, height: usize) -> Result<Model> {
+    run(
+        &Gpu(gpu::Host::new().await?),
+        rgba,
+        width,
+        height,
+        Options {
+            seed: 42,
+            steps: 12,
+            texture: true,
+            target: 300000,
+        },
+    )
+    .await
 }

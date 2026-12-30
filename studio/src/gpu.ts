@@ -1,3 +1,4 @@
+import { defaultProfile, type Profile } from './checkpoints'
 import { loadWeights, type Stage, type Status } from './weights'
 
 const storage = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC
@@ -5,6 +6,10 @@ const storage = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsag
 /** Resource and submission host for the Rust graph. Buffer IDs stay stable
  * until explicitly recycled. The graph never passes tensors through JS arrays. */
 export class GpuHost {
+  // Includes pooled storage buffers until destroyed. Excludes readback,
+  // browser/driver allocations and the Three.js viewer.
+  private storageBytes = 0
+  peakStorageBytes = 0
   private next = 0
   private buffers = new Map<number, GPUBuffer>()
   private pool = new Map<number, GPUBuffer[]>()
@@ -17,6 +22,7 @@ export class GpuHost {
   constructor(
     readonly device: GPUDevice,
     readonly report: Status,
+    private readonly profile: Profile = defaultProfile,
   ) {
     device.addEventListener('uncapturederror', (event) => {
       this.error ??= event.error.message
@@ -27,7 +33,7 @@ export class GpuHost {
     })
   }
 
-  static async create(report: Status) {
+  static async create(report: Status, profile = defaultProfile) {
     const adapter = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' })
     if (!adapter) throw new Error('WebGPU is unavailable. Use Chrome with graphics acceleration enabled.')
     const { maxStorageBufferBindingSize, maxBufferSize, maxComputeWorkgroupStorageSize } = adapter.limits
@@ -40,7 +46,7 @@ export class GpuHost {
       requiredFeatures,
       requiredLimits: { maxStorageBufferBindingSize, maxBufferSize, maxComputeWorkgroupStorageSize },
     })
-    return new GpuHost(device, report)
+    return new GpuHost(device, report, profile)
   }
 
   feature(name: GPUFeatureName) {
@@ -65,7 +71,10 @@ export class GpuHost {
     if (!size || size > this.device.limits.maxStorageBufferBindingSize) {
       throw new Error('The geometry exceeds this GPU’s buffer limit. Try a simpler input.')
     }
-    return this.device.createBuffer({ size, usage: storage, mappedAtCreation })
+    const buffer = this.device.createBuffer({ size, usage: storage, mappedAtCreation })
+    this.storageBytes += size
+    this.peakStorageBytes = Math.max(this.peakStorageBytes, this.storageBytes)
+    return buffer
   }
 
   allocate(len: number) {
@@ -90,7 +99,11 @@ export class GpuHost {
   }
 
   clear() {
-    for (const list of this.pool.values()) for (const b of list) b.destroy()
+    for (const list of this.pool.values())
+      for (const b of list) {
+        this.storageBytes -= b.size
+        b.destroy()
+      }
     this.pool.clear()
   }
 
@@ -156,7 +169,7 @@ export class GpuHost {
   }
 
   stage(name: Stage) {
-    return loadWeights(name, this.report, (data) => this.write(data))
+    return loadWeights(name, this.report, (data) => this.write(data), this.profile)
   }
 
   dispose() {

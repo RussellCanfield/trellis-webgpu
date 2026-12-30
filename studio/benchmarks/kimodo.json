@@ -1,0 +1,182 @@
+[
+  {
+    "prompt": "Run",
+    "seed": 42,
+    "raw": {
+      "total_s": 1.971517333004158,
+      "peak_bytes": 2613912932,
+      "keys": 120
+    },
+    "loop": {
+      "total_s": 1.9544927079987247,
+      "peak_bytes": 2613912932,
+      "start_frame": 83,
+      "end_frame": 103,
+      "seam_angular_deg_s": 3.516511798151954e-05,
+      "seam_velocity_cm_s": 0.0033198771998286247,
+      "keys": 21
+    }
+  },
+  {
+    "prompt": "Run",
+    "seed": 43,
+    "raw": {
+      "total_s": 1.9589191249979194,
+      "peak_bytes": 2613912932,
+      "keys": 120
+    },
+    "loop": {
+      "total_s": 1.9644752079911996,
+      "peak_bytes": 2613912932,
+      "start_frame": 66,
+      "end_frame": 86,
+      "seam_angular_deg_s": 4.0845946552007496e-05,
+      "seam_velocity_cm_s": 0.0012201745994389057,
+      "keys": 21
+    }
+  },
+  {
+    "prompt": "Backflip",
+    "seed": 42,
+    "raw": {
+      "total_s": 2.0257232500007376,
+      "peak_bytes": 2613929316,
+      "keys": 120
+    },
+    "loop": {
+      "total_s": 1.9613504169974476,
+      "peak_bytes": 2613929316,
+      "start_frame": 3,
+      "end_frame": 15,
+      "seam_angular_deg_s": 2.403188306174657e-05,
+      "seam_velocity_cm_s": 0.00017924995336215943,
+      "keys": 13
+    }
+  },
+  {
+    "prompt": "Backflip",
+    "seed": 43,
+    "raw": {
+      "total_s": 1.9663792080245912,
+      "peak_bytes": 2613929316,
+      "keys": 120
+    },
+    "loop": {
+      "total_s": 1.967501415987499,
+      "peak_bytes": 2613929316,
+      "start_frame": 15,
+      "end_frame": 116,
+      "seam_angular_deg_s": 2.7038890884768857e-05,
+      "seam_velocity_cm_s": 0.0002487021265551448,
+      "keys": 102
+    }
+  },
+  {
+    "prompt": "dance with a spin",
+    "seed": 42,
+    "raw": {
+      "total_s": 1.9838803339807782,
+      "peak_bytes": 2613945700,
+      "keys": 120
+    },
+    "loop": {
+      "total_s": 1.9900063750101253,
+      "peak_bytes": 2613945700,
+      "start_frame": 3,
+      "end_frame": 116,
+      "seam_angular_deg_s": 3.164240164289071e-05,
+      "seam_velocity_cm_s": 0.00023113736824598163,
+      "keys": 114
+    }
+  },
+  {
+    "prompt": "dance with a spin",
+    "seed": 43,
+    "raw": {
+      "total_s": 1.9895284580125008,
+      "peak_bytes": 2613945700,
+      "keys": 120
+    },
+    "loop": {
+      "total_s": 1.9853260419913568,
+      "peak_bytes": 2613945700,
+      "start_frame": 3,
+      "end_frame": 116,
+      "seam_angular_deg_s": 2.430143599070148e-05,
+      "seam_velocity_cm_s": 0.00017890121671371162,
+      "keys": 114
+    }
+  },
+  {
+    "prompt": "A person raises a sword high with their right hand, then swings it down hard in a single powerful diagonal slash.",
+    "seed": 42,
+    "raw": {
+      "total_s": 2.0632955829787534,
+      "peak_bytes": 2613962084,
+      "keys": 120
+    },
+    "loop": {
+      "total_s": 2.032213541009696,
+      "peak_bytes": 2613962084,
+      "start_frame": 8,
+      "end_frame": 111,
+      "seam_angular_deg_s": 4.039922537608136e-05,
+      "seam_velocity_cm_s": 0.00017917677178047597,
+      "keys": 104
+    }
+  },
+  {
+    "prompt": "A person raises a sword high with their right hand, then swings it down hard in a single powerful diagonal slash.",
+    "seed": 43,
+    "raw": {
+      "total_s": 2.0455758750031237,
+      "peak_bytes": 2613962084,
+      "keys": 120
+    },
+    "loop": {
+      "total_s": 2.051729124999838,
+      "peak_bytes": 2613962084,
+      "start_frame": 64,
+      "end_frame": 115,
+      "seam_angular_deg_s": 3.8542461153024876e-05,
+      "seam_velocity_cm_s": 8.940696716308594e-05,
+      "keys": 52
+    }
+  },
+  {
+    "prompt": "A standing person waves hello with their left hand.",
+    "seed": 42,
+    "raw": {
+      "total_s": 2.068973208020907,
+      "peak_bytes": 2613978468,
+      "keys": 120
+    },
+    "loop": {
+      "total_s": 2.063753041991731,
+      "peak_bytes": 2613978468,
+      "start_frame": 29,
+      "end_frame": 51,
+      "seam_angular_deg_s": 2.6938536369686142e-05,
+      "seam_velocity_cm_s": 0.00017883293912746012,
+      "keys": 23
+    }
+  },
+  {
+    "prompt": "A standing person waves hello with their left hand.",
+    "seed": 43,
+    "raw": {
+      "total_s": 2.0638658330135513,
+      "peak_bytes": 2613978468,
+      "keys": 120
+    },
+    "loop": {
+      "total_s": 2.059799999988172,
+      "peak_bytes": 2613978468,
+      "start_frame": 3,
+      "end_frame": 116,
+      "seam_angular_deg_s": 2.6259214201420477e-05,
+      "seam_velocity_cm_s": 0.00017881879466585815,
+      "keys": 114
+    }
+  }
+]

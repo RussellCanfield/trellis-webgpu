@@ -6,12 +6,26 @@ import { cpus, totalmem } from 'node:os'
 import { preview } from 'vite'
 import { inspectGLB } from './inspect-glb.mjs'
 
-const dir = 'test-results/rust'
+const mode = process.env.VITE_QUANT || ''
+const stagesQ8 = { '': [], 'q8-all': ['ss', 'shape', 'tex'], q8: ['tex'] }[mode]
+if (!stagesQ8) throw new Error('Unknown VITE_QUANT')
+const dir =
+  mode === 'q8'
+    ? 'test-results/rust-q8-texture'
+    : mode === 'q8-all'
+      ? 'test-results/rust-q8'
+      : 'test-results/rust'
 await mkdir(dir, { recursive: true })
 const server = await preview({ preview: { host: '127.0.0.1', port: 5293, strictPort: true } })
 const browser = await chromium.launch({ channel: 'chrome' })
 try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  const checkpoints = {}
+  page.on('response', (response) => {
+    const url = new URL(response.url())
+    if (response.request().method() === 'GET' && url.pathname.endsWith('.safetensors'))
+      checkpoints[url.pathname.split('/').pop()] = Number(response.headers()['content-length'])
+  })
   await page.route('**/*', (route) => {
     const url = new URL(route.request().url())
     return url.hostname === '127.0.0.1' ? route.continue() : route.abort()
@@ -62,8 +76,20 @@ try {
         document.getElementById('generate').click()
       }),
   )
-  const times = await result
-  const download = page.waitForEvent('download')
+  const { peakStorageBytes, ...times } = await result
+  if (
+    Object.keys(checkpoints).length !== 7 ||
+    ['dino', 'ss', 'ssdec', 'shape', 'shapedec', 'tex', 'texdec'].some(
+      (key) => !checkpoints[key + (stagesQ8.includes(key) ? '.q8' : '') + '.safetensors'],
+    )
+  )
+    throw new Error('Unexpected checkpoints ' + JSON.stringify(checkpoints))
+  if (
+    !peakStorageBytes ||
+    !Object.values(checkpoints).every((bytes) => Number.isSafeInteger(bytes) && bytes > 0)
+  )
+    throw new Error('Missing storage or checkpoint measurements')
+  const download = page.waitForEvent('download', { timeout: 60000 })
   await page.locator('#export').click()
   await (await download).saveAs(dir + '/scout.glb')
   const wallSeconds = (performance.now() - wallStart) / 1000
@@ -84,6 +110,9 @@ try {
     processor: cpus()[0].model,
     memoryBytes: totalmem(),
     config,
+    checkpoints,
+    checkpointBytes: Object.values(checkpoints).reduce((a, b) => a + b, 0),
+    peakStorageBytes,
     vertices: json.accessors[mesh.attributes.POSITION].count,
     triangles: json.accessors[mesh.indices].count / 3,
     bytes: glb.length,

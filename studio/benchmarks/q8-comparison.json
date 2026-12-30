@@ -1,0 +1,23 @@
+{
+  "size": 512,
+  "views": 6,
+  "sameMesh": false,
+  "rearHelmet": {
+    "original": {
+      "covered": 10240,
+      "dark": 0
+    },
+    "candidate": {
+      "covered": 10240,
+      "dark": 10240
+    }
+  },
+  "overlap": 517936,
+  "union": 530522,
+  "silhouetteIoU": 0.9762761958976254,
+  "meanAbsoluteError255": {
+    "baseColor": 21.866488008814475,
+    "roughness": 22.241400481912823,
+    "metallic": 42.85227518457879
+  }
+}

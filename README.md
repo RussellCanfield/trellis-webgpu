@@ -1,68 +1,112 @@
 # Trellis Studio
 
-Turn a single image into a textured 3D model in desktop Chrome. Trellis Studio runs the **512 px Microsoft TRELLIS.2-4B** pipeline locally with Rust, WebAssembly and WebGPU. Your image stays in the browser.
+Build game assets on your computer. Turn a cutout into a 3D model, fit a humanoid rig, preview motion and generate a voice line or sound effect. Export a **GLB** for the mesh and animations, **BVH** for a reusable motion take and **WAV** for audio.
 
-[Try the sample input](studio/public/scout.png) · [Download the sample GLB](https://github.com/RussellCanfield/trellis-webgpu/raw/refs/heads/rust-webgpu/studio/public/scout.glb) · [See the benchmarks](studio/benchmarks/README.md)
+[Run Studio](#run-studio) · [Choose a model](#choose-a-model) · [Try the examples](#try-the-examples) · [Known limitations](#known-limitations) · [Benchmarks](studio/benchmarks/local.md)
 
-![Scout reconstructed from the cutout on the left, with the PBR preview and export controls in Trellis Studio](studio/benchmarks/studio.png)
+![Scout in the 3D model workspace with a transparent input, quality selector and textured preview](studio/benchmarks/game-studio.jpg)
 
-## Run the studio
+[Scout input](studio/public/scout.png) · [Textured GLB](studio/public/scout.glb) · [Shield impact](studio/public/shield.wav) · [Voice sample](studio/public/scout-voice.wav)
 
-Use desktop Chrome with hardware acceleration and WebGPU enabled. You’ll need Node.js 22+, a stable Rust toolchain with rustup, and a POSIX shell. The app builds independently of .NET and Blazor.
+## Run Studio
 
-From the repository root, run
+Use desktop Chrome with WebGL 2, Git, Node.js 22+, stable Rust with rustup and a POSIX shell. For optional Python workers, install [uv](https://docs.astral.sh/uv/) and curl. The commands below start **Local Studio**, which serves the editor and runs local jobs on the same computer.
 
 ```sh
-cd studio
+git clone --depth 1 https://github.com/RussellCanfield/trellis-webgpu.git
+cd trellis-webgpu/studio
 rustup target add wasm32-unknown-unknown
 cargo install wasm-bindgen-cli --version 0.2.114 --locked
 npm ci
-npm run dev
+npm run local
 ```
 
-Open the URL printed by Vite. You can inspect and export the bundled Scout model immediately. To reconstruct a model, drop or paste a photo, select **Generate model**, then orbit the result and choose **Export GLB**. Start with a transparent cutout, 12 steps and a 300,000-triangle target.
+Open [127.0.0.1:5180](http://127.0.0.1:5180). Leave the terminal running. On subsequent launches, run `npm run local` from `studio/`. If the port is busy, use `STUDIO_PORT=5181 npm run local` and open the printed URL.
 
-The GPU needs several GiB of available memory and a WebGPU storage buffer binding limit of at least 512 MiB. See [local checkpoints](studio/README.md#run-locally) for an optional offline mirror.
+**Try it before downloading any models.** Open **Character** with Scout loaded. Wait for the 17 joints to appear, choose **Walk** in Motion preview, then **Export rig**. You can also import an unrigged GLB, load a BVH, make synth effects and listen to the supplied recordings.
 
-## Hosting and downloads
+<details>
+<summary>Browser-only development and static hosting</summary>
 
-Visitors need a compatible browser and GPU. They do not need to install the developer tools above. To publish a static build, run `VITE_MODEL_BASE='' npm run build` from `studio/` and serve `studio/dist/` over HTTPS. See the [hosting guide](studio/README.md#verification-and-hosting) for response headers.
+After the same setup through `npm ci`, use `npm run dev` and open the Vite URL. This edition includes TRELLIS.2 through WebGPU, rigging, clip import and the browser synth. Local Python and MLX workers require `npm run local`.
 
-| Action | Download on a fresh browser profile |
-| --- | ---: |
-| Open the page, including Scout | 17.24 MB in the Chrome preview |
-| Generate geometry only | 7.48 GB of weights |
-| Add PBR textures | 3.53 GB more |
-| Generate a full textured model from scratch | **11.01 GB of weights in total** |
+For a standalone site, run `VITE_MODEL_BASE='' npm run build` and serve `studio/dist/` over HTTPS. Visitors need a WebGPU device with a 512 MiB storage buffer binding limit for TRELLIS.2. First use can fetch about 11 GB of checkpoints. Browser storage eviction can trigger another download. See [hosting and headers](studio/README.md#verification-and-hosting).
 
-The page loads the example without downloading the model. The first generation fetches SafeTensors files from Hugging Face as each stage runs. At 100 Mbps, the weights alone take about 15 minutes under ideal conditions. Allow at least 12 GB of free browser storage. The app verifies each checkpoint and caches it in the site's private storage. Clearing site data or browser eviction can trigger another download. Automatic background removal for opaque photos adds a 4.6 MB model and about 15 MB of ONNX runtime files before transfer compression.
+</details>
 
-## What you get
+## Choose a model
 
-- A repaired, smoothed triangle mesh with UVs and two embedded 2048 × 2048 PNGs for base color and metallic-roughness.
-- A browser viewer with material, clay and wireframe modes. Preview shading leaves the exported GLB unchanged.
-- An optional geometry-only mode. Turn off **PBR textures** to skip material inference and baking.
+Open **Setup** to see hardware support, approximate download sizes and installed tools. Choose **Install** for a missing model, then **Use** or select it in the workspace. **3D model → Quality** and **Character → Add motion** are independent. Changing animation providers keeps your mesh.
 
-The model infers the hidden side from one view. Inspect thin parts and openings, which can change during repair. Check for disconnected parts and self-intersections before printing.
+| Pick this when you want… | Select | Strength | Trade-off |
+| --- | --- | --- | --- |
+| A quick shape check | **Quick preview** · TripoSR | CPU, 1.68 GB, vertex colors | Less surface detail, no UV or PBR maps |
+| A textured asset | **High detail** · TRELLIS.2 | WebGPU, 11.01 GB, repair and two 2K material maps | High GPU memory demand and longer generation |
+| A native GPU comparison | **Native PBR · Test** · TRELLIS.2 | Reuses dense weights without browser inference | [Extra build](studio/README.md#local-studio-with-configurable-models), fixed settings, slower in our Mac trial |
+| Prompted character motion on a Mac | **Text · Kimodo** | Apple Silicon, 2.41 GB, adjustable duration | Loop selection can omit part of the action |
+| Prompted motion on CPU or CUDA | **Text · UniMate** | 2.18 GB, conditioned on fitted joints | Short takes, [noncommercial checkpoint](https://huggingface.co/Linzhan/UniMate/blob/main/LICENSE) |
+| A transition toward a photo pose | **Reference photo · MotionBricks** | CPU, one image, no pose library | [Manual setup](studio/README.md#animate-from-a-reference-photo), estimated depth, no continuous performance |
+| A quick interface or arcade cue | **Sound FX → Synthesizer** | Instant, eight adjustable presets, no weights | Mono, limited to the preset sounds |
+| Foley or ambience from text | **Sound FX → AI effects** · Stable Audio 3 Small SFX | Apple Silicon, 1.31 GB, stereo | 1–30 seconds in Studio, may need several seeds |
+| Dialogue | **Voice** · Ming 3.0 | Apple Silicon, 3 GB, five preset speakers and voice descriptions | Short lines, pronunciation varies, no lip sync |
 
-## Performance
+Sizes cover model assets, excluding runtime dependencies. For a smaller browser download, **Q8 texture** reduces the textured pipeline to 9.80 GB and kept Scout’s geometry intact. **Q8 all flows** reaches 7.38 GB but changed the back of Scout’s helmet. [Compare the results](studio/benchmarks/README.md#q8-comparison) and [prepare Q8 files](studio/README.md#optional-q8-weights).
 
-The [Scout benchmark](studio/benchmarks/README.md) measures from Generate through saving the GLB, including local checkpoint loading, mesh repair, UV layout and texture baking. It uses Chrome 159 on an Apple M4 Max with 64 GiB of unified memory, seed 42 and 12 steps per sampler.
+<details>
+<summary>See Setup and install models from the terminal</summary>
 
-| Browser implementation | Three sampling stages | Through GLB download |
-| --- | ---: | ---: |
-| Upstream C# AOT | 307.20 s | 339.48 s |
-| Rust/WASM + WebGPU | 136.46 s | 148.00 s |
+![Setup on Apple Silicon showing installed sizes and the separate controls for each task](studio/benchmarks/game-setup.jpg)
 
-This run finished **2.29× faster end to end** than upstream. Both outputs include 2K PBR maps and target 300,000 triangles. These are single observations on one machine. The [guided-step comparison](studio/benchmarks/README.md#guided-structure-step) also covers the previous Rust build. Downloading weights from the internet and background removal were outside the timed interval.
+Run only the commands you need from `studio/`. Reload the editor after a command-line installation.
 
-## Repository guide
+```sh
+npm run models:triposr   # Quick preview
+npm run models           # TRELLIS.2 dense checkpoints
+npm run models:kimodo    # Text motion on Apple Silicon
+npm run models:motion    # UniMate
+npm run models:sfx       # Stable Audio 3 Small SFX
+npm run models:ming      # Ming 3.0 speech
+```
 
-| Path | Contents |
+Weights live under `studio/models/`. **Remove** verifies and removes known weight files. Shared files, Python environments, Q8 packs, browser caches and exported assets can still occupy disk space.
+
+</details>
+
+## Try the examples
+
+### Reconstruct Scout
+
+Drop the [Scout PNG](studio/public/scout.png) into **3D model**. Use **Quick preview** to check the silhouette. For a textured GLB, select **High detail**, expand **Generation settings**, and use original weights, 12 steps, seed 42, a 300,000 triangle target and PBR textures. Choose **Generate model**, orbit to check the back, then **Export GLB**.
+
+On one M4 Max with 64 GiB, the repeat CPU preview took 6 seconds. The browser PBR run took 148 seconds through export and the experimental native run took 301 seconds. These paths do different work. See [test conditions and outputs](studio/benchmarks/local.md#image-to-3d).
+
+### Rig and animate a character
+
+![Scout with its fitted skeleton, motion preview and Kimodo controls](studio/benchmarks/game-character.jpg)
+
+1. Open **Character** with an upright humanoid. Check **Facing direction**. In **Rest pose**, adjust the wrists, elbows and knees, then orbit to inspect joint depth.
+2. Under **Add motion**, select **Text · Kimodo** and try `A standing person waves hello with their left hand.` Start with four seconds, seed 42 and Loop off. Alternatively, try **Text · UniMate** or import a BVH.
+3. Choose **Generate motion**, inspect the take and **Save BVH** before trying another. **Export rig** includes the five built-in animations and one extra take.
+
+### Make sounds and dialogue
+
+| [Sound FX](studio/benchmarks/game-sfx.jpg) | [Voice](studio/benchmarks/game-voice.jpg) |
 | --- | --- |
-| [studio/](studio/README.md) | App setup, tests, deployment and model credits |
-| [studio/trellis/src/](studio/trellis/src) | Rust inference graph, WGSL kernels, surface repair and texture baking |
-| [studio/src/](studio/src) | Worker, WebGPU host, model loader, Three.js viewer and GLB export |
-| [studio/benchmarks/](studio/benchmarks) | Measurements, export checks and reproduction commands |
+| ![AI effects prompt, seed, waveform and saved takes](studio/benchmarks/game-sfx.jpg) | ![Ming speaker, script and waveform](studio/benchmarks/game-voice.jpg) |
+| Try *A single sci-fi laser blaster shot with a descending electronic zap and a short echo.* Use 2 seconds and seed 11. [Hear the result](studio/benchmarks/sfx/laser.wav) | Choose Emma, English and *Scout online. Ready for the next mission.* [Hear the result](studio/public/scout-voice.wav) |
 
-This is a fork of [LostBeard/SpawnDev.ILGPU.ML](https://github.com/LostBeard/SpawnDev.ILGPU.ML). The original C# projects remain available for reference with their [upstream README](UPSTREAM.md). The code is [MIT licensed](LICENSE.txt). Model weights have [separate terms](studio/README.md#credits).
+Select a take, click the waveform to seek, then **Save WAV**. Import the audio separately into your game engine. [More audio examples and setup](studio/README.md#sound-effects-and-voice)
+
+## Known limitations
+
+- **Hidden surfaces are estimates.** Thin parts can merge, gaps can close and repair can fill cavities. Inspect the model from all sides. Check mesh density and collision geometry before shipping.
+- **Rigging assumes an upright humanoid.** Use separated limbs and an embedded, static GLB. The fitter lacks finger and face controls. Check shoulders, feet and intersections in motion.
+- **Looping is experimental.** Matching endpoints can still produce a hitch. One four-second Kimodo backflip yielded a 0.40-second loop at seed 42 and 3.37 seconds at seed 43. Preview multiple repeats and keep the full take. [Loop trials](studio/benchmarks/local.md#kimodo-and-unimate)
+- **Save before reloading.** The editor keeps one extra animation and up to 12 takes per audio workspace in memory. Recovering a pending local job retrieves its output file, not the scene.
+- **Local jobs run one at a time.** The Rust service listens on loopback. Keep it off the public network. Browser WebGPU jobs and other GPU applications can still compete for memory.
+
+## Guides and credits
+
+[Studio setup and troubleshooting](studio/README.md) · [Architecture and API](studio/ARCHITECTURE.md) · [Browser benchmarks](studio/benchmarks/README.md) · [Local model trials](studio/benchmarks/local.md)
+
+Code is distributed under the [MIT license](LICENSE.txt). See [credits and model terms](studio/README.md#credits) before using or distributing model assets.

@@ -2,8 +2,14 @@
 //! owns storage buffers and streams weights without touching WASM memory.
 use serde::Deserialize;
 use std::collections::HashMap;
+#[cfg(feature = "native")]
+mod native;
+#[cfg(feature = "native")]
+pub use native::Host;
+#[cfg(not(feature = "native"))]
 use wasm_bindgen::prelude::*;
 
+#[cfg(not(feature = "native"))]
 #[wasm_bindgen]
 extern "C" {
     pub type Host;
@@ -89,6 +95,7 @@ impl Gpu {
         self.0.report(message);
     }
 
+    #[cfg(not(feature = "native"))]
     fn write(&self, bytes: &[u8]) -> u32 {
         // SAFETY: writeBuffer synchronously copies this view. The host does
         // not retain it or re-enter WASM while it is live.
@@ -108,23 +115,27 @@ impl Gpu {
         assert!(i + count <= src.len && j + count <= dest.len);
         self.0.transfer(src.id, i, dest.id, j, count);
     }
+    #[cfg(not(feature = "native"))]
     pub async fn sync(&self) {
         wasm_bindgen_futures::JsFuture::from(self.0.done())
             .await
             .unwrap_throw();
     }
+    #[cfg(not(feature = "native"))]
     pub async fn read(&self, t: &Tensor) -> Vec<f32> {
         let v = wasm_bindgen_futures::JsFuture::from(self.0.download(t.id))
             .await
             .unwrap_throw();
         js_sys::Float32Array::new(&v).to_vec()
     }
+    #[cfg(not(feature = "native"))]
     pub async fn read_u32(&self, t: &Tensor) -> Vec<u32> {
         let v = wasm_bindgen_futures::JsFuture::from(self.0.download(t.id))
             .await
             .unwrap_throw();
         js_sys::Uint32Array::new(&v).to_vec()
     }
+    #[cfg(not(feature = "native"))]
     pub async fn load(&self, key: &str) -> anyhow::Result<Weights> {
         let result = wasm_bindgen_futures::JsFuture::from(self.0.stage(key))
             .await

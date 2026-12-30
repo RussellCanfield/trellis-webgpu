@@ -54,11 +54,32 @@ async fn projection(
     let b_gpu = gpu.upload(&b);
     let output = gpu.alloc(n * c);
     let index = |i: usize| (i + i / 5 + i / 11) % 4;
-    let w: Vec<f32> = (0..k * c)
+    let mut w: Vec<f32> = (0..k * c)
         .map(|i| [0.5, -1.25, -0.375, 1.75][index(i)])
         .collect();
     let weight = if dtype == "F32" {
         gpu.upload(&w)
+    } else if dtype == "Q8" {
+        // Vary the maximum across adjacent blocks and include signed extrema.
+        let mut bytes = vec![0u8; w.len()];
+        for (block, xs) in w.chunks_exact_mut(32).enumerate() {
+            let max = [0.5f32, 1., 0., 2.][block % 4];
+            bytes.extend_from_slice(&max.to_le_bytes()[2..]);
+            for (j, x) in xs.iter_mut().enumerate() {
+                let i = block * 32 + j;
+                let q = [-127i8, -4, 63, 127][index(i)];
+                bytes[i] = q as u8;
+                *x = f32::from(q) * max / 127.;
+            }
+        }
+        let words: Vec<_> = bytes
+            .chunks_exact(4)
+            .map(|v| u32::from_le_bytes(v.try_into().unwrap()))
+            .collect();
+        let mut t = gpu.upload_u32(&words);
+        t.dtype = dtype.into();
+        t.len = w.len();
+        t
     } else {
         let packed: Vec<u16> = (0..k * c)
             .map(|i| {
@@ -234,6 +255,8 @@ pub async fn validate_math(host: Host) -> Vec<f32> {
         projection(&gpu, "F16", 71, 128, 68, Act::Silu, false).await,
         projection(&gpu, "BF16", 1, 256, 128, Act::Silu, true).await,
         projection(&gpu, "F32", 65, 64, 7, Act::None, true).await,
+        projection(&gpu, "Q8", 69, 96, 68, Act::GeluTanh, true).await,
+        projection(&gpu, "Q8", 1, 64, 128, Act::None, false).await,
         residual(&gpu, 69, false).await,
         residual(&gpu, 69, true).await,
         residual(&gpu, 1, true).await,

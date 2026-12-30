@@ -1,4 +1,6 @@
 import init, { generate } from '../trellis/pkg/trellis'
+import { defaultProfile } from './checkpoints'
+import { checkQuantizedFiles } from './weights'
 import { GpuHost } from './gpu'
 import { prepareImage } from './image'
 import type { Job, Reply } from './inference'
@@ -21,9 +23,10 @@ worker.onmessage = async ({ data }: MessageEvent<Job>) => {
     send({ type: 'status', message, fraction })
   }
   try {
+    await checkQuantizedFiles(data.profile ?? defaultProfile, data.texture, status)
     status('Initializing WebGPU')
     await init()
-    gpu = await GpuHost.create(status)
+    gpu = await GpuHost.create(status, data.profile)
     const { rgba, width, height } = await prepareImage(data.image, data.removeBackground, status)
     const model = await generate(gpu, rgba, width, height, data.seed, data.steps, data.texture, data.target)
     const positions = model.positions(),
@@ -34,12 +37,18 @@ worker.onmessage = async ({ data }: MessageEvent<Job>) => {
       : undefined
     model.free()
     timings.total = Math.round(performance.now() - start)
-    send({ type: 'done', mesh: { positions, indices, normals, maps, timings } }, [
-      positions.buffer,
-      indices.buffer,
-      normals.buffer,
-      ...(maps ? [maps.uv.buffer, maps.baseColor.buffer, maps.metallicRoughness.buffer] : []),
-    ] as Transferable[])
+    send(
+      {
+        type: 'done',
+        mesh: { positions, indices, normals, maps, timings, peakStorageBytes: gpu.peakStorageBytes },
+      },
+      [
+        positions.buffer,
+        indices.buffer,
+        normals.buffer,
+        ...(maps ? [maps.uv.buffer, maps.baseColor.buffer, maps.metallicRoughness.buffer] : []),
+      ] as Transferable[],
+    )
   } catch (e) {
     console.error(e)
     send({ type: 'error', message: e instanceof Error ? e.message : String(e) })

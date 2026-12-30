@@ -35,6 +35,8 @@ for (const subgroups of [false, true]) {
       'F16 SiLU',
       'timestep',
       '7-channel output',
+      'Q8 partial tiles',
+      'Q8 single row',
       'residual add',
       'gated residual',
       'single-token gated residual',

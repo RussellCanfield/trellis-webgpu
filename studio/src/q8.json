@@ -1,0 +1,17 @@
+{
+  "ss": {
+    "url": "./models/ss.q8.safetensors",
+    "size": 1374193560,
+    "sha256": "1065bb7c3855e7f6e8c71438da81b141914ff49de76f8710e3f226ff5c456dee"
+  },
+  "shape": {
+    "url": "./models/shape.q8.safetensors",
+    "size": 1374260528,
+    "sha256": "debd202188900f2b55dd944860fbee6cf9b9abb20c0dd977ab076e9210a476a3"
+  },
+  "tex": {
+    "url": "./models/tex.q8.safetensors",
+    "size": 1374312752,
+    "sha256": "293e88dd055326fc47082054aa7a1db4a99a9bc7b6f4c3adf50ea698632ebd88"
+  }
+}

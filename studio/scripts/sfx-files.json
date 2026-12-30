@@ -1,0 +1,11 @@
+{
+  "8bit/conditioner.safetensors": "5bd425e793cbf69d05247dbf8c86eb56f18b25c80d161525c73483498ee34e63",
+  "8bit/config.json": "c2aefc82cdece397a13ef85d4e52f6a6c9ec2d5cf9f4472e0b2addcab7bc7bb9",
+  "8bit/decoder.safetensors": "cdf1d6554e4bff5639b63089d3ec2ee6d8fb0e7e95e61ab0b5c0f689bca29799",
+  "8bit/dit.safetensors": "fbada0840d69b60dadcf63cf1195c27b6eb9e269c7adfd8ce601aa0c37b28e9c",
+  "8bit/mlx_model.py": "839674ae00d1e6a28f742fd5bde2f345342c0636731141a96e4964f4d4d09bc2",
+  "8bit/text_encoder.safetensors": "4e13c975e6dcf085d2347884615bf8fa76d0d439050a14283d42edc3e94cd3f4",
+  "8bit/tokenizer.model": "61a7b147390c64585d6c3543dd6fc636906c9af3865a5548f27f31aee1d4c8e2",
+  "LICENSE.md": "d6f6b1a4dce5c852bd6d7d9482d002baf0ccdb71e662250b73be9eec8764ee8d",
+  "LICENSE_GEMMA.md": "e77acc0d3163bb7534675045c584b4d04b387b529239fc4b3647da0a01ba4745"
+}

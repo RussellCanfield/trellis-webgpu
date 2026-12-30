@@ -5,23 +5,33 @@
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <meta name="theme-color" content="#ffffff" />
     <link rel="icon" href="./logo.svg" />
-    <title>Trellis Studio · Image to 3D</title>
+    <title>Trellis Studio · Game assets</title>
   </head>
   <body>
     <header>
       <div class="brand"><img src="./logo.svg" alt="" width="33" height="33" />Trellis Studio</div>
+      <nav class="workspace" aria-label="Workspace">
+        <button id="create-tab" aria-pressed="true"><i data-lucide="box"></i>3D model</button>
+        <button id="rig-tab" aria-pressed="false"><i data-lucide="person-standing"></i>Character</button>
+        <button id="fx-tab" aria-pressed="false"><i data-lucide="audio-lines"></i>Sound FX</button>
+        <button id="voice-tab" aria-pressed="false"><i data-lucide="mic"></i>Voice</button>
+      </nav>
       <div class="actions">
         <span class="gpu"><i></i><span id="gpu-label">Checking GPU</span></span>
+        <button id="recover" class="outline" hidden>Recover job</button>
+        <button id="models" class="outline" hidden><i data-lucide="settings-2"></i>Setup</button>
         <button id="help" class="icon" title="How it works" aria-label="How it works">
           <i data-lucide="circle-question-mark"></i>
         </button>
+        <button id="wav" class="dark" hidden><i data-lucide="download"></i>Save WAV</button>
         <button id="export" class="dark" disabled><i data-lucide="download"></i>Export GLB</button>
       </div>
     </header>
     <main>
       <aside>
-        <div class="panel">
+        <div class="panel" id="create-panel">
           <h1>Image to 3D</h1>
+          <p class="note">Drop in a cutout or try Scout. Rotate the model to inspect it before exporting.</p>
           <div class="row source"><label for="file">Source image</label><span id="size"></span></div>
           <div id="drop">
             <input type="file" id="file" accept="image/png,image/jpeg,image/webp" hidden />
@@ -35,45 +45,68 @@
               <i data-lucide="x"></i>
             </button>
           </div>
-          <button class="outline" id="upload"><i data-lucide="upload"></i>Upload image</button>
+          <button class="outline" id="upload"><i data-lucide="upload"></i>Choose image</button>
           <div class="row toggle">
             <label for="mask">Remove background</label>
             <input class="switch" type="checkbox" role="switch" checked id="mask" />
           </div>
           <hr />
           <div class="row">
-            <h2>Generation</h2>
-            <span class="chip">TRELLIS.2</span>
-          </div>
-          <div class="row steps">
-            <label for="steps">Sampling steps</label><output for="steps" id="step-count">12</output>
-          </div>
-          <input id="steps" type="range" max="20" min="4" step="1" value="12" />
-          <div class="row scale"><span>Faster</span><span>More detail</span></div>
-          <div class="row toggle">
-            <label for="color">PBR textures</label
-            ><input class="switch" id="color" type="checkbox" role="switch" checked />
-          </div>
-          <div class="row mesh">
-            <label for="target">Target triangles</label>
-            <select id="target">
-              <option value="100000">100,000</option>
-              <option selected value="300000">300,000</option>
-              <option value="0">Full mesh</option>
+            <h2>Quality</h2>
+            <span class="chip" id="browser-chip">TRELLIS.2</span>
+            <select id="image-model" aria-label="Image model" hidden>
+              <option value="trellis">High detail</option>
             </select>
           </div>
-          <div class="row seed">
-            <label for="seed">Seed</label
-            ><span class="number"
-              ><input type="number" id="seed" min="0" max="4294967295" value="42" /><button
-                id="shuffle"
-                class="icon"
-                title="Randomize seed"
-                aria-label="Randomize seed"
-              >
-                <i data-lucide="shuffle"></i></button
-            ></span>
-          </div>
+          <p id="quality-note" class="note"></p>
+          <button id="setup-image" class="outline" hidden>Set up 3D generation</button>
+          <details id="trellis-controls" open>
+            <summary>Generation settings</summary>
+            <div class="row mesh">
+              <label for="profile">Model weights</label>
+              <select id="profile" aria-describedby="profile-note">
+                <option value="original">Original</option>
+                <option value="q8">Q8 texture</option>
+                <option value="q8-all">Q8 all flows</option>
+              </select>
+            </div>
+            <p id="profile-note" class="note" hidden></p>
+            <div class="row steps">
+              <label for="steps">Sampling steps</label><output for="steps" id="step-count">12</output>
+            </div>
+            <input id="steps" type="range" max="20" min="4" step="1" value="12" />
+            <div class="row scale"><span>Faster</span><span>More detail</span></div>
+            <div class="row toggle">
+              <label for="color">PBR textures</label
+              ><input class="switch" id="color" type="checkbox" role="switch" checked />
+            </div>
+            <div class="row mesh">
+              <label for="target">Target triangles</label>
+              <select id="target">
+                <option value="100000">100,000</option>
+                <option selected value="300000">300,000</option>
+                <option value="0">Full mesh</option>
+              </select>
+            </div>
+            <div class="row seed">
+              <label for="seed">Seed</label
+              ><span class="number"
+                ><input type="number" id="seed" min="0" max="4294967295" value="42" /><button
+                  id="shuffle"
+                  class="icon"
+                  title="Randomize seed"
+                  aria-label="Randomize seed"
+                >
+                  <i data-lucide="shuffle"></i></button
+              ></span>
+            </div>
+          </details>
+          <p id="native-note" class="note" hidden>
+            Experimental · Local GPU · Original weights · 12 steps · Seed 42 · 300k target · 2K PBR
+          </p>
+          <p id="tripo-note" class="note" hidden>
+            TripoSR runs on CPU. Get a quick shape with vertex colors, without PBR maps.
+          </p>
           <button id="generate" class="primary" disabled>
             <i data-lucide="box"></i><span>Generate model</span>
           </button>
@@ -81,10 +114,235 @@
             <div class="row"><span id="stage" role="status"></span><span id="elapsed"></span></div>
             <progress max="1"></progress>
           </div>
-          <p id="error" role="alert" hidden></p>
+
           <p id="first"></p>
+          <button id="to-rig" class="next-step">
+            <i data-lucide="person-standing"></i><span>Rig &amp; animate this model</span
+            ><i data-lucide="arrow-right"></i>
+          </button>
         </div>
-        <div class="privacy"><i data-lucide="shield-check"></i>Images stay on this device</div>
+        <div class="panel" id="rig-panel" hidden>
+          <div class="row">
+            <h1>Rig &amp; animate</h1>
+            <span class="chip">Humanoid</span>
+          </div>
+          <p class="note">Use the current model or open a standing character with separated arms and legs.</p>
+          <button class="outline" id="open-glb"><i data-lucide="upload"></i>Import GLB</button>
+          <input id="glb" type="file" accept=".glb,model/gltf-binary" hidden />
+          <div class="row mesh">
+            <label for="facing">Facing direction</label>
+            <select id="facing">
+              <option value="0">+Z</option>
+              <option value="-90">+X</option>
+              <option value="180">−Z</option>
+              <option value="90">−X</option>
+            </select>
+          </div>
+          <button class="primary" id="fit">
+            <i data-lucide="scan-line"></i><span>Auto-fit skeleton</span>
+          </button>
+          <p class="note" id="rig-status" role="status"></p>
+          <button class="outline" id="cancel-motion" hidden>Cancel motion</button>
+          <fieldset id="rig-options" disabled>
+            <hr />
+            <div class="row">
+              <h2>Motion preview</h2>
+              <span class="chip" id="clip-count">5 clips</span>
+            </div>
+            <div class="playback">
+              <select aria-label="Motion" id="motion">
+                <option value="">Rest pose</option>
+                <option>Idle</option>
+                <option>Walk</option>
+                <option>Run</option>
+                <option>Jump</option>
+                <option>Wave</option>
+              </select>
+              <button id="play" class="dark" disabled>Play</button>
+            </div>
+            <p class="note" id="motion-note">
+              Export includes the skeleton, materials and all five looping clips.
+            </p>
+            <button class="outline" id="setup-motion" hidden>Set up text to motion</button>
+            <label for="motion-source" class="motion-label">Add motion</label>
+            <select id="motion-source">
+              <option value="builtin">Built-in clips · No weights</option>
+              <option value="bvh">Import BVH · Local file</option>
+            </select>
+            <div id="motion-import" hidden>
+              <p class="note">
+                Use a Y-up humanoid BVH. Choose a Studio or SOMA skeleton with a standard rest pose.
+              </p>
+              <input type="file" id="bvh" accept=".bvh" hidden />
+              <button class="outline" id="open-bvh">Choose BVH</button>
+            </div>
+            <div id="motion-photo" hidden>
+              <label class="motion-label" for="pose-photo">Full-body reference</label>
+              <input
+                type="file"
+                id="pose-photo"
+                accept="image/jpeg,image/png,image/webp"
+                style="max-width: 100%"
+              />
+              <p class="note">
+                One person, hands and feet visible. Only joint coordinates go to local MotionBricks. Generates
+                a single transition from standing.
+              </p>
+            </div>
+            <div id="motion-generate" hidden>
+              <label for="prompt" class="motion-label">Describe a motion</label>
+              <input id="prompt" maxlength="300" placeholder="A scout waves with their right hand." />
+              <p class="note" id="motion-cost"></p>
+            </div>
+            <div class="row mesh" id="duration-field" hidden>
+              <label for="duration">Duration</label>
+              <select id="duration">
+                <option value="2">2 seconds</option>
+                <option value="3">3 seconds</option>
+                <option selected value="4">4 seconds</option>
+                <option value="5">5 seconds</option>
+                <option value="8">8 seconds</option>
+              </select>
+            </div>
+            <div id="loop-options" hidden>
+              <div class="row mesh">
+                <label for="generate-loop">Loop</label>
+                <input
+                  id="generate-loop"
+                  aria-label="Loop"
+                  type="checkbox"
+                  class="switch"
+                  aria-describedby="loop-info"
+                />
+              </div>
+              <div class="row mesh">
+                <label for="motion-seed">Motion seed</label>
+                <input type="number" id="motion-seed" min="0" max="4294967295" required value="42" />
+              </div>
+              <p class="note" id="loop-info">
+                Experimental. UniMate matches the start and end poses, but timing and foot contact can still
+                jump. Preview several repeats before exporting.
+              </p>
+            </div>
+            <button class="primary" id="make-motion" hidden>Generate motion</button>
+            <div id="extra-actions" class="row" hidden>
+              <button id="save-bvh">Save BVH</button>
+              <button id="remove-motion">Remove extra clip</button>
+            </div>
+            <hr />
+            <div class="row">
+              <h2>Skeleton</h2>
+              <label class="check"
+                >Show joints<input class="switch" type="checkbox" checked id="show-bones"
+              /></label>
+            </div>
+            <div class="row mesh">
+              <label for="binding">Skin weights</label
+              ><select id="binding">
+                <option value="smooth">Smooth</option>
+                <option value="rigid">Rigid</option>
+              </select>
+            </div>
+            <div class="row mesh">
+              <label for="joint">Selected joint</label
+              ><select id="joint"></select>
+            </div>
+            <div class="coords">
+              <label>X<input type="number" id="joint-x" step="0.5" min="-100" max="100" /></label>
+              <label>Y<input type="number" id="joint-y" step="0.5" min="-20" max="120" /></label>
+              <label>Z<input type="number" id="joint-z" step="0.5" min="-100" max="100" /></label>
+            </div>
+            <div class="row mesh">
+              <label class="check"><input type="checkbox" id="mirror" checked />Mirror edits</label
+              ><button id="undo" disabled><i data-lucide="undo-2"></i>Undo</button>
+            </div>
+            <p class="note">
+              Drag a joint in Rest pose or edit its position as a percentage of character height.
+            </p>
+          </fieldset>
+        </div>
+        <div class="panel sound-form" id="fx-panel" hidden>
+          <h1>Sound effects</h1>
+          <div class="fx-modes">
+            <button id="fx-synth" aria-pressed="true">Synthesizer</button>
+            <button id="fx-ai" aria-pressed="false">AI effects</button>
+          </div>
+          <div id="ai-form" hidden>
+            <p class="note">
+              Describe a sound, its surroundings and how it fades. Try another seed for a variation.
+            </p>
+            <label for="fx-description">Sound description</label>
+            <textarea id="fx-description" maxlength="300" rows="5">
+A single heavy steel sword striking a wooden shield, sharp metallic clang and a short wooden thud, close up, isolated sound effect.</textarea>
+            <div class="row"><label for="fx-seconds">Duration</label><output id="fx-time">3 s</output></div>
+            <input id="fx-seconds" type="range" min="1" max="30" value="3" />
+            <div class="row">
+              <label for="fx-seed">Seed</label
+              ><span class="number"
+                ><input required id="fx-seed" type="number" min="0" max="4294967295" value="11" /><button
+                  class="icon"
+                  id="fx-random"
+                  aria-label="New effect seed"
+                >
+                  <i data-lucide="shuffle"></i></button
+              ></span>
+            </div>
+            <button class="primary" id="generate-fx">Generate effect</button>
+            <p class="note" id="fx-status" role="status"></p>
+            <p class="note">Powered by Stability AI · Stable Audio 3 Small SFX</p>
+          </div>
+          <div id="synth-form">
+            <p class="note">
+              Shape a game cue in the browser. Each take adds a small variation to the texture.
+            </p>
+            <label for="effect">Effect</label
+            ><select id="effect"></select>
+            <div class="row"><label for="length">Duration</label><output id="length-value"></output></div>
+            <input id="length" type="range" min="0.05" max="3" step="0.05" value="0.45" />
+            <div class="row"><label for="pitch">Pitch</label><output id="pitch-value"></output></div>
+            <input id="pitch" type="range" min="-18" max="18" value="0" />
+            <div class="row"><label for="grit">Texture</label><output id="grit-value"></output></div>
+            <input id="grit" type="range" min="0" max="100" value="55" />
+            <div class="row scale"><span>Clean</span><span>Noisy</span></div>
+            <button id="render-fx" class="primary"><i data-lucide="audio-lines"></i>Create &amp; play</button>
+            <p class="note">Local synth · No model download</p>
+          </div>
+        </div>
+        <div class="panel sound-form" id="voice-panel" hidden>
+          <h1>Character voice</h1>
+          <p class="note">Write one line of dialogue, then choose a speaker or describe the delivery.</p>
+          <div class="row"><label for="line">Dialogue</label><small id="count"></small></div>
+          <textarea id="line" maxlength="220" rows="4">Scout online. Ready for the next mission.</textarea>
+          <label for="speaker">Speaker</label>
+          <select id="speaker">
+            <option value="US_Emma">Emma · US</option>
+            <option value="US_James">James · US</option>
+            <option value="US_Stella">Stella · US</option>
+            <option value="UK_George">George · UK</option>
+            <option value="UK_Charlotte">Charlotte · UK</option>
+            <option value="design">Describe a voice…</option>
+          </select>
+          <div id="direction" hidden>
+            <label for="direction-text">Voice direction</label
+            ><input id="direction-text" maxlength="180" placeholder="A weary captain speaking softly" />
+          </div>
+          <label for="language">Spoken language</label>
+          <select id="language">
+            <option value="en">English</option>
+            <option value="zh">Chinese</option>
+            <option value="fr">French</option>
+            <option value="de">German</option>
+            <option value="es">Spanish</option>
+            <option value="ko">Korean</option>
+            <option value="ja">Japanese</option>
+          </select>
+          <p class="note">Write the line in the selected language.</p>
+          <button id="render-voice" class="primary">Generate voice</button>
+          <p class="note" id="voice-status" role="status"></p>
+        </div>
+        <p id="sound-error" role="alert"></p>
+        <p id="error" role="alert" hidden></p>
+        <div class="privacy"><i data-lucide="shield-check"></i>Files stay on this device</div>
       </aside>
       <section id="viewport" aria-label="Model preview">
         <div class="info" hidden>
@@ -99,6 +357,7 @@
           aria-label="Interactive model. Drag to rotate, scroll to zoom and right-drag to pan."
           tabindex="0"
         ></canvas>
+        <canvas id="bones" aria-hidden="true"></canvas>
         <canvas id="axis" width="200" height="200" aria-hidden="true"></canvas>
         <div id="hint" role="status">Loading example…</div>
         <div id="tools" class="float">
@@ -130,12 +389,38 @@
           <i data-lucide="mouse"></i>Drag to rotate <b>·</b> Scroll to zoom <b>·</b> Right-drag to pan
         </div>
       </section>
+      <section id="audio-view" hidden aria-label="Audio preview">
+        <div id="audio-desk">
+          <div id="wave-panel" hidden>
+            <div class="row"><span id="sound-detail"></span><span id="playhead"></span></div>
+            <h1 id="sound-title"></h1>
+            <canvas id="wave" width="1500" height="350" aria-label="Waveform"></canvas>
+            <div class="transport">
+              <button id="audition">Play</button><audio id="listen" controls preload="metadata"></audio>
+            </div>
+          </div>
+          <p id="empty-sound">Create a take to hear it here.</p>
+          <div class="row">
+            <h2>Session takes</h2>
+            <span class="chip">44.1 kHz · WAV</span>
+          </div>
+          <p class="note">
+            Select a take to preview it. Save favorites before reloading. The last 12 stay in this tab.
+          </p>
+          <div id="takes"></div>
+        </div>
+      </section>
     </main>
     <dialog>
       <div class="row">
         <h1>How it works</h1>
         <button id="close" class="icon" aria-label="Close"><i data-lucide="x"></i></button>
       </div>
+      <p>
+        Open Character to fit an upright, unrigged GLB locally. Choose the direction the character faces in
+        the original file. Adjust the markers in Rest pose, preview a motion, then export. Rigging requires no
+        AI weights.
+      </p>
       <p>
         Drop, paste or upload a photo of a single object. A transparent PNG works best. For photos, leave
         background removal on.
@@ -149,14 +434,39 @@
         two material stages. Change the seed to try another reconstruction.
       </p>
       <p>
-        Use desktop Chrome with WebGPU. The first generation downloads 7.48 GB of model weights for geometry,
-        plus 3.53 GB for PBR textures. Chrome can reuse cached weights. Your image stays on this device.
+        Sound FX includes a browser synthesizer and local AI effects for Apple Silicon. Voice includes a
+        playable Scout sample. Generate more lines with Ming 3.0 in local Studio on Apple Silicon. Save WAV
+        files separately from the GLB.
+      </p>
+      <p id="local-help" hidden>
+        Choose Models to install weights. TripoSR runs on CPU and uses vertex colors. TRELLIS.2 uses the GPU
+        and supports PBR. Local jobs send inputs to the Studio service on this computer.
+      </p>
+      <p id="weight-help">
+        Use desktop Chrome with WebGPU. The first generation downloads
+        <span id="geometry-size">7.48 GB</span> of model weights for geometry, plus
+        <span id="texture-size">3.53 GB</span> for PBR textures. Chrome can reuse cached weights. Your image
+        stays on this device.
       </p>
       <p>
         Target triangles controls mesh simplification. Full mesh skips simplification after repair. Exports
         include the generated base color and metallic-roughness maps. The preview shading does not affect the
         file.
       </p>
+    </dialog>
+    <dialog id="catalog" aria-labelledby="catalog-title">
+      <div class="row">
+        <h2 id="catalog-title">Studio setup</h2>
+        <button class="icon" id="close-catalog" aria-label="Close models"><i data-lucide="x"></i></button>
+      </div>
+      <p class="note">
+        Try Scout, import GLB, play built-in animations or make effects right away. Install only the tools you
+        need. Sizes exclude runtime dependencies.
+      </p>
+      <div id="device-note"></div>
+      <p class="note" id="recommendation"></p>
+      <div id="choices"></div>
+      <p id="install-status" role="status"></p>
     </dialog>
     <script type="module" src="./src/main.ts"></script>
   </body>
