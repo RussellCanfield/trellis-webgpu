@@ -1,0 +1,45 @@
+import init, { generate } from '../trellis/pkg/trellis'
+import { GpuHost } from './gpu'
+import { prepareImage } from './image'
+import type { Job, Reply } from './inference'
+
+const worker = self as unknown as DedicatedWorkerGlobalScope
+const send = (reply: Reply, transfers: Transferable[] = []) => worker.postMessage(reply, transfers)
+
+worker.onmessage = async ({ data }: MessageEvent<Job>) => {
+  let gpu: GpuHost | undefined
+  const start = performance.now()
+  const timings: Record<string, number> = {}
+  let last = '',
+    tick = start
+  const status = (message: string, fraction?: number) => {
+    const now = performance.now()
+    if (last === message && now - tick < 120) return
+    if (last !== message) timings[message] = Math.round(now - start)
+    last = message
+    tick = now
+    send({ type: 'status', message, fraction })
+  }
+  try {
+    status('Initializing WebGPU')
+    await init()
+    gpu = await GpuHost.create(status)
+    const { rgba, width, height } = await prepareImage(data.image, data.removeBackground, status)
+    const model = await generate(gpu, rgba, width, height, data.seed, data.steps, data.texture, data.target)
+    const positions = model.positions(),
+      indices = model.indices()
+    const colors = data.texture ? model.colors() : undefined
+    model.free()
+    timings.total = Math.round(performance.now() - start)
+    send({ type: 'done', mesh: { positions, indices, colors, timings } }, [
+      positions.buffer,
+      indices.buffer,
+      ...(colors ? [colors.buffer] : []),
+    ] as Transferable[])
+  } catch (e) {
+    console.error(e)
+    send({ type: 'error', message: e instanceof Error ? e.message : String(e) })
+  } finally {
+    gpu?.dispose()
+  }
+}

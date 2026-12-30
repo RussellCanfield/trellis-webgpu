@@ -1,3 +1,13 @@
+# Trellis Studio for Rust, WASM and WebGPU
+
+This fork adds [an independent browser app](studio/README.md) that turns an image into a 3D model with Microsoft TRELLIS.2-4B. The new runtime uses Rust compiled to WebAssembly and WGSL compute shaders. It builds independently of the upstream .NET projects.
+
+[Run the studio](studio/README.md#run-locally) | [Compare benchmark results](studio/benchmarks/README.md) | [Download the sample GLB](studio/public/scout.glb)
+
+The original project documentation follows.
+
+---
+
 <div align="center">
 
 # SpawnDev.ILGPU.ML

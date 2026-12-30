@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#ffffff" />
+    <link rel="icon" href="./logo.svg" />
+    <title>Trellis Studio · Image to 3D</title>
+  </head>
+  <body>
+    <header>
+      <div class="brand"><img src="./logo.svg" alt="" width="33" height="33" />Trellis Studio</div>
+      <div class="actions">
+        <span class="gpu"><i></i><span id="gpu-label">Checking GPU</span></span>
+        <button id="help" class="icon" title="How it works" aria-label="How it works">
+          <i data-lucide="circle-question-mark"></i>
+        </button>
+        <button id="export" class="dark" disabled><i data-lucide="download"></i>Export GLB</button>
+      </div>
+    </header>
+    <main>
+      <aside>
+        <div class="panel">
+          <h1>Image to 3D</h1>
+          <div class="row source"><label for="file">Source image</label><span id="size"></span></div>
+          <div id="drop">
+            <input type="file" id="file" accept="image/png,image/jpeg,image/webp" hidden />
+            <button id="pick" title="Choose a new image" aria-label="Choose a new image">
+              <img id="source" alt="Source" src="./scout.png" />
+              <span id="empty" hidden
+                ><i data-lucide="image-plus"></i>Drop an image here<small>PNG, JPG or WebP</small></span
+              >
+            </button>
+            <button id="clear" class="icon" title="Remove image" aria-label="Remove image">
+              <i data-lucide="x"></i>
+            </button>
+          </div>
+          <button class="outline" id="upload"><i data-lucide="upload"></i>Upload image</button>
+          <div class="row toggle">
+            <label for="mask">Remove background</label>
+            <input class="switch" type="checkbox" role="switch" checked id="mask" />
+          </div>
+          <hr />
+          <div class="row">
+            <h2>Generation</h2>
+            <span class="chip">TRELLIS.2</span>
+          </div>
+          <div class="row steps">
+            <label for="steps">Sampling steps</label><output for="steps" id="step-count">12</output>
+          </div>
+          <input id="steps" type="range" max="20" min="4" step="1" value="12" />
+          <div class="row scale"><span>Faster</span><span>More detail</span></div>
+          <div class="row toggle">
+            <label for="color">Generate color</label
+            ><input class="switch" id="color" type="checkbox" role="switch" checked />
+          </div>
+          <div class="row mesh">
+            <label for="target">Target triangles</label>
+            <select id="target">
+              <option value="100000">100,000</option>
+              <option selected value="300000">300,000</option>
+              <option value="0">Full mesh</option>
+            </select>
+          </div>
+          <div class="row seed">
+            <label for="seed">Seed</label
+            ><span class="number"
+              ><input type="number" id="seed" min="0" max="4294967295" value="42" /><button
+                id="shuffle"
+                class="icon"
+                title="Randomize seed"
+                aria-label="Randomize seed"
+              >
+                <i data-lucide="shuffle"></i></button
+            ></span>
+          </div>
+          <button id="generate" class="primary" disabled>
+            <i data-lucide="box"></i><span>Generate model</span>
+          </button>
+          <div id="progress" hidden>
+            <div class="row"><span id="stage" role="status"></span><span id="elapsed"></span></div>
+            <progress max="1"></progress>
+          </div>
+          <p id="error" role="alert" hidden></p>
+          <p id="first"></p>
+        </div>
+        <div class="privacy"><i data-lucide="shield-check"></i>Images stay on this device</div>
+      </aside>
+      <section id="viewport" aria-label="Model preview">
+        <div class="info" hidden>
+          <div class="title">
+            <h2 id="model-name"></h2>
+            <span id="badge" class="chip"></span>
+          </div>
+          <div id="stats"></div>
+        </div>
+        <canvas
+          id="view"
+          aria-label="Interactive model. Drag to rotate, scroll to zoom and right-drag to pan."
+          tabindex="0"
+        ></canvas>
+        <canvas id="axis" width="200" height="200" aria-hidden="true"></canvas>
+        <div id="hint" role="status">Loading example…</div>
+        <div id="tools" class="float">
+          <button id="reset" title="Fit model" aria-label="Fit model" class="icon">
+            <i data-lucide="focus"></i>
+          </button>
+          <button id="spin" title="Auto-rotate" aria-label="Auto-rotate" class="icon" aria-pressed="false">
+            <i data-lucide="rotate-3d"></i>
+          </button>
+          <button id="grid" title="Floor grid" aria-label="Floor grid" class="icon" aria-pressed="true">
+            <i data-lucide="grid-2x2"></i>
+          </button>
+          <button
+            id="expand"
+            title="Expand preview"
+            aria-label="Expand preview"
+            class="icon"
+            aria-pressed="false"
+          >
+            <i data-lucide="maximize"></i>
+          </button>
+        </div>
+        <div class="modes float" role="group" aria-label="Shading">
+          <button id="paint" aria-pressed="true"><i class="ball"></i>Color</button>
+          <button id="clay" aria-pressed="false"><i class="ball"></i>Clay</button>
+          <button id="wire" aria-pressed="false"><i class="ball"></i>Wireframe</button>
+        </div>
+        <div class="legend">
+          <i data-lucide="mouse"></i>Drag to rotate <b>·</b> Scroll to zoom <b>·</b> Right-drag to pan
+        </div>
+      </section>
+    </main>
+    <dialog>
+      <div class="row">
+        <h1>How it works</h1>
+        <button id="close" class="icon" aria-label="Close"><i data-lucide="x"></i></button>
+      </div>
+      <p>
+        Drop, paste or upload a photo of a single object. A transparent PNG works best. For photos, leave
+        background removal on.
+      </p>
+      <p>
+        Microsoft TRELLIS.2 reconstructs the object at 512 px. The model estimates hidden sides. Check the
+        result from several angles.
+      </p>
+      <p>
+        Start with 12 steps. Fewer steps run faster and can lose details. Turn off color to skip the two
+        material stages. Change the seed to try another reconstruction.
+      </p>
+      <p>
+        Use desktop Chrome with WebGPU and enough free memory. The first run needs about 11 GB of weights. All
+        inference runs locally.
+      </p>
+      <p>
+        Target triangles controls mesh simplification. Choose Full mesh to retain the raw geometry. Exports
+        include any generated vertex colors. The preview shading does not affect the file.
+      </p>
+    </dialog>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>
