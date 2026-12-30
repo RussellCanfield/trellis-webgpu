@@ -131,6 +131,7 @@
   },
   "samplingSeconds": 307.2,
   "inspection": {
+    "meshAndMapsSha256": "c732ef8ff37bf93240d08879cdbeae40b6f55a2553f149f331f88afb0fe775af",
     "baseColor": [
       2048,
       2048

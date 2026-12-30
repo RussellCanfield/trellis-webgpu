@@ -40,6 +40,7 @@ try {
     }
   })
   await page.exposeFunction('logStage', (text) => console.log(text))
+  const wallStart = performance.now()
   const result = page.evaluate(
     () =>
       new Promise((resolve, reject) => {
@@ -61,7 +62,6 @@ try {
         document.getElementById('generate').click()
       }),
   )
-  const wallStart = performance.now()
   const times = await result
   const download = page.waitForEvent('download')
   await page.locator('#export').click()
@@ -90,6 +90,8 @@ try {
     stages,
     samplingSeconds: Object.values(stages).reduce((a, b) => a + b),
     workerSeconds: times.total / 1000,
+    repairOverlapsSampling: times['Repairing mesh'] < times['Loading texture decoder'],
+    bakeSeconds: (times.total - times['Baking 2048 px PBR maps']) / 1000,
     wallSeconds,
     inspection: inspectGLB(glb),
   }

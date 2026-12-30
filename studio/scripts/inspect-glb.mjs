@@ -2,6 +2,7 @@
 // packed accessors. Rejoin identical positions across UV cuts before
 // measuring edge incidence. This does not test for self-intersections.
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 
@@ -11,12 +12,16 @@ export function inspectGLB(bytes) {
   const doc = JSON.parse(bytes.toString('utf8', 20, 20 + size))
   const mesh = doc.meshes[0].primitives[0]
   const pbr = doc.materials[mesh.material].pbrMetallicRoughness
+  // Three encodes the two PNGs asynchronously. Hash by material role so
+  // the order in which the encoders finish cannot change the comparison.
+  const payload = createHash('sha256')
   function image(ref) {
     const img = doc.images[doc.textures[ref.index].source]
     assert.equal(img.mimeType, 'image/png')
     const view = doc.bufferViews[img.bufferView]
     const start = 28 + size + (view.byteOffset ?? 0)
     assert.equal(bytes.toString('ascii', start + 1, start + 4), 'PNG')
+    payload.update(bytes.subarray(start, start + view.byteLength))
     return [bytes.readUInt32BE(start + 16), bytes.readUInt32BE(start + 20)]
   }
   const base = image(pbr.baseColorTexture)
@@ -40,6 +45,7 @@ export function inspectGLB(bytes) {
   const uv = accessor(mesh.attributes.TEXCOORD_0, 2)
   const normals = accessor(mesh.attributes.NORMAL, 3)
   const idx = accessor(mesh.indices, 1)
+  for (const array of [position, normals, uv, idx]) payload.update(array)
   const vertices = position.length / 3
   assert.equal(uv.length, vertices * 2)
   assert.equal(normals.length, position.length)
@@ -81,6 +87,7 @@ export function inspectGLB(bytes) {
     else if (balance !== 0) inconsistent++
   }
   return {
+    meshAndMapsSha256: payload.digest('hex'),
     baseColor: base,
     metallicRoughness: mr,
     uvArea: Number(area.toFixed(5)),

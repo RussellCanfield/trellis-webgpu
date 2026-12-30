@@ -2,6 +2,7 @@
 //! the sparse material volume. UV (0,0) is the top left of the PNG in glTF.
 use super::*;
 use crate::sparse::mesh::{adjacency, Grid};
+use crate::Gpu;
 use anyhow::{ensure, Result};
 type Uv = [f32; 2];
 const SIZE: usize = 2048;
@@ -226,26 +227,51 @@ impl<'a> Source<'a> {
             attrs,
         }
     }
-    fn sample(&self, v: V) -> [u8; 6] {
-        let p = v.map(|x| (x + 0.5) * 512.);
-        let [xs, ys, zs] = cell(p).map(|c| (c - 1).max(0)..=(c + 1).min(255));
+    // Only query covered texels. The WGSL pass removes most candidate
+    // triangles. Re-evaluate the winner in WASM for consistent f32 weights.
+    async fn project(&self, gpu: &Gpu, queries: &[V]) -> Vec<u32> {
+        let buffers = [
+            gpu.upload(self.p.as_flattened()),
+            gpu.upload_u32(self.f.as_flattened()),
+            gpu.upload_u32(&self.head),
+            gpu.upload_u32(&self.next),
+            gpu.upload(queries.as_flattened()),
+            gpu.alloc(queries.len() * 2),
+        ];
+        gpu.run(
+            include_str!("project.wgsl"),
+            &buffers.each_ref(),
+            [queries.len().div_ceil(128), 1, 1],
+        );
+        let hits = gpu.read_u32(&buffers[5]).await;
+        for b in buffers {
+            gpu.free(&b);
+        }
+        hits
+    }
+
+    fn resolve(&self, p: V, winner: u32, mut mask: u32) -> V {
+        let hit = |i: u32| repair::closest(self.f[i as usize].map(|j| self.p[j as usize]), p);
+        if mask == 0 {
+            return if winner == u32::MAX { p } else { hit(winner).1 };
+        }
+        let center = cell(p);
         let mut best = (16., p);
-        for x in xs {
-            for y in ys.clone() {
-                for z in zs.clone() {
-                    let mut i = self.head[bucket([x, y, z])];
-                    while i != u32::MAX {
-                        let tri = self.f[i as usize].map(|j| self.p[j as usize]);
-                        let hit = repair::closest(tri, p);
-                        if hit.0 < best.0 {
-                            best = hit;
-                        }
-                        i = self.next[i as usize];
-                    }
+        while mask != 0 {
+            let k = mask.trailing_zeros() as i32;
+            mask &= mask - 1;
+            let offset = [k / 9, (k / 3) % 3, k % 3];
+            let xyz = [0, 1, 2].map(|j| center[j] + offset[j] - 1);
+            let mut i = self.head[bucket(xyz)];
+            while i != u32::MAX {
+                let candidate = hit(i);
+                if candidate.0 < best.0 {
+                    best = candidate;
                 }
+                i = self.next[i as usize];
             }
         }
-        sample(&self.grid, self.attrs, best.1)
+        best.1
     }
 }
 fn sample(grid: &Grid, attrs: &[[f32; 6]], p: V) -> [u8; 6] {
@@ -296,7 +322,13 @@ fn sample(grid: &Grid, attrs: &[[f32; 6]], p: V) -> [u8; 6] {
 
 // Each texel keeps the nearest point in the projected triangle, including
 // a conservative fringe so a subpixel chart still gets a material sample.
-fn raster(p: &[V], f: &[Tri], uv: &[Uv], source: &Source) -> (Vec<u8>, Vec<u8>) {
+async fn raster(
+    gpu: &Gpu,
+    p: &[V],
+    f: &[Tri],
+    uv: &[Uv],
+    source: &Source<'_>,
+) -> (Vec<u8>, Vec<u8>) {
     let mut at = vec![[0.; 3]; SIZE * SIZE];
     let mut dist = vec![0.57; SIZE * SIZE];
     for t in f {
@@ -347,16 +379,25 @@ fn raster(p: &[V], f: &[Tri], uv: &[Uv], source: &Source) -> (Vec<u8>, Vec<u8>) 
             }
         }
     }
-    let mut color = vec![[0u8; 4]; SIZE * SIZE];
-    let mut mr = vec![[0, 0, 0, 255u8]; SIZE * SIZE];
     let mut queue = Vec::new();
+    let mut queries = Vec::new();
     for (i, &d) in dist.iter().enumerate() {
         if d < 0.57 {
-            let [r, g, b, m, rough, a] = source.sample(at[i]);
-            color[i] = [r, g, b, a];
-            mr[i] = [0, rough, m, 255];
+            queries.push(at[i].map(|x| (x + 0.5) * 512.));
             queue.push(i as u32);
         }
+    }
+    drop(at);
+    gpu.status("Projecting texels on WebGPU");
+    let hits = source.project(gpu, &queries).await;
+    gpu.status("Sampling and padding material maps");
+    let mut color = vec![[0u8; 4]; SIZE * SIZE];
+    let mut mr = vec![[0, 0, 0, 255u8]; SIZE * SIZE];
+    for ((&i, p), pair) in queue.iter().zip(queries).zip(hits.chunks_exact(2)) {
+        let q = source.resolve(p, pair[0], pair[1]);
+        let [r, g, b, m, rough, a] = sample(&source.grid, source.attrs, q);
+        color[i as usize] = [r, g, b, a];
+        mr[i as usize] = [0, rough, m, 255];
     }
     let mut from = 0;
     for _ in 0..8 {
@@ -377,27 +418,27 @@ fn raster(p: &[V], f: &[Tri], uv: &[Uv], source: &Source) -> (Vec<u8>, Vec<u8>) 
     (color.into_flattened(), mr.into_flattened())
 }
 
-pub(crate) fn bake(
+pub(crate) async fn bake(
     p: &[V],
     f: &[Tri],
     raw: &crate::sparse::Geometry,
     keys: &[u32],
     attrs: &[f32],
-    status: impl Fn(&str),
+    gpu: &Gpu,
 ) -> Result<crate::Model> {
-    status("Unwrapping UV atlas");
+    gpu.status("Unwrapping UV atlas");
     let (ids, faces, mut uv) = unwrap(p, f)?;
     let n = normals(p, f);
     let positions: Vec<_> = ids.iter().map(|&i| p[i as usize]).collect();
     let normals: Vec<_> = ids.iter().map(|&i| n[i as usize]).collect();
-    status("Baking 2048 px PBR maps");
+    gpu.status("Baking 2048 px PBR maps");
     let source = Source::new(
         bytemuck::cast_slice(&raw.positions),
         bytemuck::cast_slice(&raw.indices),
         keys,
         bytemuck::cast_slice(attrs),
     );
-    let (base_color, metallic_roughness) = raster(&positions, &faces, &uv, &source);
+    let (base_color, metallic_roughness) = raster(gpu, &positions, &faces, &uv, &source).await;
     for v in uv.iter_mut().flatten() {
         *v /= SIZE as f32;
     }
@@ -445,4 +486,51 @@ mod tests {
             }
         }
     }
+}
+
+#[cfg(feature = "diagnostics")]
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub async fn validate_projection(host: crate::gpu::Host) -> f32 {
+    let gpu = Gpu(host);
+    let input = [
+        [0., 0., 0.],
+        [2., 0., 0.],
+        [0., 2., 0.],
+        [2., 2., 0.],
+        [1., 1., 1.],
+        [1., 1., 1.],
+        [2., 1., 1.],
+        [511., 510., 511.],
+        [511., 511., 511.],
+        [510., 511., 511.],
+    ]
+    .map(|p| p.map(|x| x / 512. - 0.5));
+    let f = [[0, 1, 2], [1, 3, 2], [4, 5, 6], [7, 8, 9]];
+    let source = Source::new(&input, &f, &[0], &[[0.; 6]]);
+    let mut queries = vec![
+        [1., 1., 0.25],
+        [511., 511., 512.],
+        [-0.1, 0., 0.],
+        [29., 29., 29.],
+    ];
+    for i in 0..512 {
+        queries.push([0, 3, 6].map(|k| ((i >> k) & 7) as f32 * 0.375));
+    }
+    let hits = source.project(&gpu, &queries).await;
+    let mut error = 0f32;
+    for (p, pair) in queries.into_iter().zip(hits.chunks_exact(2)) {
+        let center = cell(p);
+        let mut all = 0u32;
+        for k in 0..27 {
+            let delta = [k / 9, (k / 3) % 3, k % 3];
+            if (0..3).all(|i| (0..256).contains(&(center[i] + delta[i] - 1))) {
+                all |= 1 << k;
+            }
+        }
+        let expected = source.resolve(p, u32::MAX, all);
+        let actual = source.resolve(p, pair[0], pair[1]);
+        let d = sub(expected, actual);
+        error = error.max(dot(d, d).sqrt());
+    }
+    error
 }

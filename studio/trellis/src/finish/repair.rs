@@ -38,9 +38,8 @@ pub(super) fn closest([a, b, c]: [V; 3], p: V) -> (f32, V) {
     }
 }
 
-fn shell<const N: usize>(p: &[V], f: &[Tri]) -> Vec<u8> {
+fn shell<const N: usize>(p: &[V], f: &[Tri], field: &mut [u8]) {
     let plane = N * N;
-    let mut field = vec![255; N * plane];
     for t in f {
         let tri = t.map(|i| p[i as usize].map(|x| x * SCALE + (N / 2) as f32));
         let [xs, ys, zs] = [0, 1, 2].map(|k| {
@@ -61,7 +60,6 @@ fn shell<const N: usize>(p: &[V], f: &[Tri]) -> Vec<u8> {
             }
         }
     }
-    field
 }
 
 // Flood exterior spans along x. Reserve the high bit for visited samples
@@ -320,24 +318,87 @@ fn simplify(p: &mut Vec<V>, f: &mut Vec<Tri>, target: usize) {
     }
 }
 
-pub(crate) fn repair(
-    p: &[V],
-    f: &[Tri],
+// Geometry is final before the material transformer starts. Split CPU work
+// at deterministic boundaries so each GPU step can hide a slice of repair.
+// A short sampler or geometry-only request drains the same stages in finish.
+enum Stage {
+    Raster,
+    Extract,
+    Smooth,
+    Reduce,
+    Done,
+}
+pub(crate) struct Repair<'a, const SIDE: usize = N> {
+    raw: &'a [V],
+    remaining: &'a [Tri],
     target: usize,
-    status: impl Fn(&str),
-) -> Result<(Vec<V>, Vec<Tri>)> {
-    status("Repairing mesh");
-    let mut field = shell::<N>(p, f);
-    fill::<N>(&mut field);
-    let (mut p, mut f) = surface::<N>(&field)?;
-    drop(field);
-    status("Smoothing surface");
-    denoise(&mut p, &f);
-    if target != 0 {
-        status("Simplifying mesh");
-        simplify(&mut p, &mut f, target);
+    stage: Stage,
+    field: Vec<u8>,
+    p: Vec<V>,
+    f: Vec<Tri>,
+}
+
+impl<'a, const SIDE: usize> Repair<'a, SIDE> {
+    pub(crate) fn new(raw: &'a [V], f: &'a [Tri], target: usize) -> Self {
+        Self {
+            raw,
+            remaining: f,
+            target,
+            stage: Stage::Raster,
+            field: vec![],
+            p: vec![],
+            f: vec![],
+        }
     }
-    Ok((p, f))
+
+    pub(crate) fn advance(&mut self, status: impl Fn(&str)) -> Result<()> {
+        self.stage = match self.stage {
+            Stage::Raster => {
+                if self.field.is_empty() {
+                    status("Repairing mesh");
+                    self.field.resize(SIDE * SIDE * SIDE, 255);
+                }
+                let (batch, rest) = self.remaining.split_at(self.remaining.len().min(600_000));
+                shell::<SIDE>(self.raw, batch, &mut self.field);
+                self.remaining = rest;
+                if rest.is_empty() {
+                    Stage::Extract
+                } else {
+                    Stage::Raster
+                }
+            }
+            Stage::Extract => {
+                status("Extracting exterior surface");
+                let mut field = std::mem::take(&mut self.field);
+                fill::<SIDE>(&mut field);
+                (self.p, self.f) = surface::<SIDE>(&field)?;
+                Stage::Smooth
+            }
+            Stage::Smooth => {
+                status("Smoothing surface");
+                denoise(&mut self.p, &self.f);
+                if self.target == 0 {
+                    Stage::Done
+                } else {
+                    Stage::Reduce
+                }
+            }
+            Stage::Reduce => {
+                status("Simplifying mesh");
+                simplify(&mut self.p, &mut self.f, self.target);
+                Stage::Done
+            }
+            Stage::Done => Stage::Done,
+        };
+        Ok(())
+    }
+
+    pub(crate) fn finish(mut self, status: impl Fn(&str)) -> Result<(Vec<V>, Vec<Tri>)> {
+        while !matches!(self.stage, Stage::Done) {
+            self.advance(&status)?;
+        }
+        Ok((self.p, self.f))
+    }
 }
 
 #[cfg(test)]
@@ -366,13 +427,24 @@ mod tests {
             [-0.01, -0.01, 0.],
             [0.01, -0.01, 0.],
         ];
-        let mut field = shell::<21>(&corners, &[[0, 1, 2], [0, 1, 2], [0, 3, 2]]);
+        let faces = [[0, 1, 2], [0, 1, 2], [0, 3, 2]];
+        let mut field = vec![255; 21 * 21 * 21];
+        shell::<21>(&corners, &faces, &mut field);
         fill::<21>(&mut field);
         let (mut p, mut f) = surface::<21>(&field).unwrap();
         closed(&p, &f);
         denoise(&mut p, &f);
         simplify(&mut p, &mut f, 120);
         assert_eq!(f.len(), 120);
+        for steps in [0, 1, 2, 3, 4, 12] {
+            let mut job = Repair::<21>::new(&corners, &faces, 120);
+            for _ in 0..steps {
+                job.advance(|_| {}).unwrap();
+            }
+            let (points, faces) = job.finish(|_| {}).unwrap();
+            assert_eq!(points, p);
+            assert_eq!(faces, f);
+        }
         closed(&p, &f);
     }
 

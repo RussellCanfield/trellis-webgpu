@@ -282,6 +282,23 @@ pub async fn sample(
     seed: u32,
     steps: usize,
 ) -> Result<Tensor> {
+    sample_with_work(gpu, w, cond, coords, shape, mode, seed, steps, || Ok(())).await
+}
+
+// The callback can run independent CPU work while the GPU executes each
+// submitted step. It must not access in-flight buffers or await the queue.
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn sample_with_work(
+    gpu: &Gpu,
+    w: &Weights,
+    cond: &Tensor,
+    coords: &[u32],
+    shape: Option<&Tensor>,
+    mode: &str,
+    seed: u32,
+    steps: usize,
+    mut work: impl FnMut() -> Result<()>,
+) -> Result<Tensor> {
     let config: Pipeline = serde_json::from_str(include_str!("pipeline.json"))?;
     let cfg = config.args;
     let (stage, label, c, opts, stats) = match mode {
@@ -431,6 +448,8 @@ pub async fn sample(
                 grid,
             );
         }
+        gpu.submit();
+        work()?;
         // Avoid enqueuing the entire sampling run ahead of a slow device.
         gpu.sync().await;
     }

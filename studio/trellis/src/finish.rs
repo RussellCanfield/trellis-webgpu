@@ -2,7 +2,7 @@
 mod atlas;
 mod repair;
 pub(crate) use atlas::bake;
-pub(crate) use repair::repair;
+pub(crate) type Repair<'a> = repair::Repair<'a>;
 pub(crate) type V = [f32; 3];
 pub(crate) type Tri = [u32; 3];
 

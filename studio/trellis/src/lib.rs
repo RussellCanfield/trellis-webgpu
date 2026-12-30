@@ -130,10 +130,31 @@ async fn run(
         "No surface. Try a simpler subject or more sampling steps."
     );
 
+    ensure!(
+        geo.positions.iter().all(|x| x.is_finite()),
+        "Invalid output from WebGPU"
+    );
+    let mut repair = finish::Repair::new(
+        bytemuck::cast_slice(&geo.positions),
+        bytemuck::cast_slice(&geo.indices),
+        target,
+    );
+    let status = |s: &str| gpu.status(s);
     let mut attrs = Vec::new();
     if texture {
         let w = gpu.load("tex").await?;
-        let tex = flow::sample(gpu, &w, &cond, &coords, Some(&shape), "tex", seed, steps).await?;
+        let tex = flow::sample_with_work(
+            gpu,
+            &w,
+            &cond,
+            &coords,
+            Some(&shape),
+            "tex",
+            seed,
+            steps,
+            || repair.advance(status),
+        )
+        .await?;
         gpu.release(w).await;
         let w = gpu.load("texdec").await?;
         attrs = sparse::texture(gpu, &w, &tex, &coords, &geo).await?;
@@ -142,25 +163,15 @@ async fn run(
     }
     gpu.free(&shape);
     gpu.free(&cond);
-    ensure!(
-        geo.positions.iter().all(|x| x.is_finite()),
-        "Invalid output from WebGPU"
-    );
     let keys = if texture {
         sparse::mesh::expand(&coords, &geo.guide)
     } else {
         vec![]
     };
     drop(std::mem::take(&mut geo.guide));
-    let status = |s: &str| gpu.status(s);
-    let (p, f) = finish::repair(
-        bytemuck::cast_slice(&geo.positions),
-        bytemuck::cast_slice(&geo.indices),
-        target,
-        status,
-    )?;
+    let (p, f) = repair.finish(status)?;
     let mut model = if texture {
-        finish::bake(&p, &f, &geo, &keys, &attrs, status)?
+        finish::bake(&p, &f, &geo, &keys, &attrs, gpu).await?
     } else {
         Model {
             normals: finish::normals(&p, &f).into_flattened(),

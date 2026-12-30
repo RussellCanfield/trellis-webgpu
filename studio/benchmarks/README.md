@@ -1,6 +1,6 @@
 # TRELLIS.2 browser benchmark
 
-Rust/WASM took **152.71 seconds** from Generate to a saved PBR GLB. The upstream C# AOT build took **339.48 seconds** on the same machine. That is a **2.22× end-to-end speedup** for this image, including repair, smoothing, simplification, UV layout, baking and file export.
+Rust/WASM took **141.24 seconds** from Generate to a saved PBR GLB. The upstream C# AOT build took **339.48 seconds** on the same machine. That is a **2.40× end-to-end speedup** for this image, including repair, smoothing, simplification, UV layout, baking and file export.
 
 [Download the measured Rust GLB](../public/scout.glb) · [Input PNG](../public/scout.png) · [Rust report](rust.json) · [Upstream report](upstream.json)
 
@@ -8,23 +8,37 @@ Rust/WASM took **152.71 seconds** from Generate to a saved PBR GLB. The upstream
 
 ## Measured on December 29, 2026
 
-Both runs used the same transparent Scout cutout, local TRELLIS.2-4B checkpoints, 512 px inference, seed 42, 12 steps per sampler, smoothing, a 300,000 triangle target and two 2048 × 2048 PNG maps. Both used WebGPU in headless Chrome 159.0.8154.113 on an Apple M4 Max with 64 GiB unified memory. Each run started with a fresh browser profile. There was one timed production run per implementation, so these numbers do not establish typical performance on other inputs or devices.
+Both runs used the same transparent Scout cutout, local TRELLIS.2-4B checkpoints, 512 px inference, seed 42, 12 steps per sampler, smoothing, a 300,000 triangle target and two 2048 × 2048 PNG maps. Both used WebGPU in headless Chrome 159.0.8154.113 on an Apple M4 Max with 64 GiB unified memory. Each run started with a fresh browser profile. There was one timed production run per configuration, so these numbers do not establish typical performance on other inputs or devices.
 
 | Stage or output | Upstream C# AOT | Rust/WASM |
 | --- | ---: | ---: |
-| Structure sampling | 128.2 s | 54.33 s |
-| Shape sampling | 113.2 s | 44.15 s |
-| Texture sampling | 65.8 s | 28.61 s |
-| **All three samplers** | **307.2 s** | **127.09 s** |
-| **Generate through saved GLB** | **339.48 s** | **152.71 s** |
+| Structure sampling | 128.2 s | 56.36 s |
+| Shape sampling | 113.2 s | 45.51 s |
+| Texture sampling | 65.8 s | 28.72 s |
+| **All three samplers** | **307.2 s** | **130.59 s** |
+| **Generate through saved GLB** | **339.48 s** | **141.24 s** |
 | Occupied cells | 3,609 | 3,612 |
 | Exported triangles | 298,488 | 300,000 |
 | Exported vertices including seams | 192,779 | 182,011 |
 | GLB size | 21.95 MB | 15.61 MB |
 
-The 2.42× sampling speedup accounts for most of the time saved. The Rust shaders cache cross-attention keys and values and use tiled projections and streaming attention. Both builds run GPU inference, with differences in shaders, precision, storage and scheduling. The benchmark measures the combined implementation. It cannot isolate the effect of the programming language.
+The sampling intervals were 2.35× faster overall. Rust overlaps CPU mesh repair with texture sampling, so the texture interval includes any time waiting for repair. The Rust shaders cache cross-attention keys and values and use tiled projections and streaming attention. Both builds run GPU inference, with differences in shaders, precision, storage and scheduling. The benchmark measures the combined implementation. It cannot isolate the effect of the programming language.
 
-**Finishing is slower in Rust.** In the Rust worker, remeshing took 4.23 s, smoothing and simplification 1.58 s, UV layout 0.13 s and baking through transfer preparation 8.45 s. The worker finished at 152.16 s. These stages run on the CPU in WASM. Upstream runs them on the GPU and reported 3.8 s combined before PNG and GLB encoding. The largest opportunity in the Rust finishing path is projecting texels onto nearby source triangles during baking.
+## What changed in Rust
+
+| Rust run | Texture bake | Time outside sampling intervals | Generate through saved GLB |
+| --- | ---: | ---: | ---: |
+| [CPU bake and sequential repair](rust-before-optimization.json) | 8.45 s | 25.61 s | 152.71 s |
+| [WebGPU projection and sequential repair](rust-projection.json) | 0.67 s | 14.96 s | 134.22 s |
+| [WebGPU projection and overlapping repair](rust.json) | 0.65 s | 10.65 s | 141.24 s |
+
+The [projection shader](../trellis/src/finish/project.wgsl) tests nearby source triangles in parallel, skipping candidates whose bounding boxes are too far away. Rust rechecks the winning triangle and resolves near ties in the original traversal order. The bake interval includes UV rasterization, projection, material sampling, edge padding and preparation of worker outputs. It excludes UV unwrapping and PNG encoding.
+
+Repair depends only on the shape decoder. The worker now processes it in batches while the GPU samples texture. With fewer steps or textures disabled, it finishes any outstanding repair before export. In the final run the last repair stage started 16.75 s into texture sampling.
+
+The projection-only run was fastest end to end. Its sampling intervals took 119.26 s, compared with 130.59 s in the final run. The final run spent 4.31 s less outside those intervals, which include the overlapping repair. Time outside sampling covers loading, decoders, remaining mesh work and file export. One observation per configuration cannot attribute all wall-time differences to these changes.
+
+All three Rust exports matched on the mesh buffers and both PNGs. The inspection script hashes base color, metallic-roughness, positions, normals, UVs and indices in that order. This keeps the comparison stable when the PNG encoders finish in a different order.
 
 ## Export checks
 
