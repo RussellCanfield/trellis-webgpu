@@ -11,7 +11,7 @@ fn write_tile(row: u32, col: u32, acc: mat4x4f) {
     let shift = bias4(col);
     for (var i = 0u; i < 4u; i++) {
         if (FULL_ROWS || row + i < ROWS) {
-            y[(row + i) * (C / 4u) + col] = activate(acc[i] + shift);
+            write_output((row + i) * (C / 4u) + col, col, activate(acc[i] + shift));
         }
     }
 }

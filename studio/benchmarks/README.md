@@ -1,6 +1,6 @@
 # TRELLIS.2 browser benchmark
 
-Rust/WASM took **141.24 seconds** from Generate to a saved PBR GLB. The upstream C# AOT build took **339.48 seconds** on the same machine. That is a **2.40× end-to-end speedup** for this image, including repair, smoothing, simplification, UV layout, baking and file export.
+Rust/WASM took **148.00 seconds** from Generate to a saved PBR GLB. The upstream C# AOT build took **339.48 seconds** on the same machine. That is a **2.29× end-to-end speedup** for this image, including repair, smoothing, simplification, UV layout, baking and file export.
 
 [Download the measured Rust GLB](../public/scout.glb) · [Input PNG](../public/scout.png) · [Rust report](rust.json) · [Upstream report](upstream.json)
 
@@ -12,17 +12,17 @@ Both runs used the same transparent Scout cutout, local TRELLIS.2-4B checkpoints
 
 | Stage or output | Upstream C# AOT | Rust/WASM |
 | --- | ---: | ---: |
-| Structure sampling | 128.2 s | 56.36 s |
-| Shape sampling | 113.2 s | 45.51 s |
-| Texture sampling | 65.8 s | 28.72 s |
-| **All three samplers** | **307.2 s** | **130.59 s** |
-| **Generate through saved GLB** | **339.48 s** | **141.24 s** |
+| Structure sampling | 128.2 s | 58.82 s |
+| Shape sampling | 113.2 s | 47.50 s |
+| Texture sampling | 65.8 s | 30.15 s |
+| **All three samplers** | **307.2 s** | **136.46 s** |
+| **Generate through saved GLB** | **339.48 s** | **148.00 s** |
 | Occupied cells | 3,609 | 3,612 |
 | Exported triangles | 298,488 | 300,000 |
 | Exported vertices including seams | 192,779 | 182,011 |
 | GLB size | 21.95 MB | 15.61 MB |
 
-The sampling intervals were 2.35× faster overall. Rust overlaps CPU mesh repair with texture sampling, so the texture interval includes any time waiting for repair. The Rust shaders cache cross-attention keys and values and use tiled projections and streaming attention. Both builds run GPU inference, with differences in shaders, precision, storage and scheduling. The benchmark measures the combined implementation. It cannot isolate the effect of the programming language.
+The sampling intervals were 2.25× faster overall. Rust overlaps CPU mesh repair with texture sampling, so the texture interval includes any time waiting for repair. The Rust shaders cache cross-attention keys and values and use tiled projections and streaming attention. Both builds run GPU inference, with differences in shaders, precision, storage and scheduling. The benchmark measures the combined implementation. It cannot isolate the effect of the programming language.
 
 ## What changed in Rust
 
@@ -30,15 +30,35 @@ The sampling intervals were 2.35× faster overall. Rust overlaps CPU mesh repair
 | --- | ---: | ---: | ---: |
 | [CPU bake and sequential repair](rust-before-optimization.json) | 8.45 s | 25.61 s | 152.71 s |
 | [WebGPU projection and sequential repair](rust-projection.json) | 0.67 s | 14.96 s | 134.22 s |
-| [WebGPU projection and overlapping repair](rust.json) | 0.65 s | 10.65 s | 141.24 s |
+| [WebGPU projection and overlapping repair](rust-before-transformer.json) | 0.65 s | 10.65 s | 141.24 s |
+| [Shared guidance and fused residuals](rust.json) | 0.65 s | 11.54 s | 148.00 s |
 
 The [projection shader](../trellis/src/finish/project.wgsl) tests nearby source triangles in parallel, skipping candidates whose bounding boxes are too far away. Rust rechecks the winning triangle and resolves near ties in the original traversal order. The bake interval includes UV rasterization, projection, material sampling, edge padding and preparation of worker outputs. It excludes UV unwrapping and PNG encoding.
 
-Repair depends only on the shape decoder. The worker now processes it in batches while the GPU samples texture. With fewer steps or textures disabled, it finishes any outstanding repair before export. In the final run the last repair stage started 16.75 s into texture sampling.
+Repair depends only on the shape decoder. The worker now processes it in batches while the GPU samples texture. With fewer steps or textures disabled, it finishes any outstanding repair before export.
 
-The projection-only run was fastest end to end. Its sampling intervals took 119.26 s, compared with 130.59 s in the final run. The final run spent 4.31 s less outside those intervals, which include the overlapping repair. Time outside sampling covers loading, decoders, remaining mesh work and file export. One observation per configuration cannot attribute all wall-time differences to these changes.
+The [flow transformer](../trellis/src/flow.rs) now reuses the first self-attention result for both predictions on guided steps. This is possible because the two predictions share the input, timestep and weights until the first cross-attention layer. The sampler saves one hidden state on the device for this purpose, adding 24 MiB for 4,096 tokens. Each [projected residual](../trellis/src/math/linear.wgsl) updates the hidden state directly. Each transformer block submits its work together.
 
-All three Rust exports matched on the mesh buffers and both PNGs. The inspection script hashes base color, metallic-roughness, positions, normals, UVs and indices in that order. This keeps the comparison stable when the PNG encoders finish in a different order.
+Time outside sampling covers loading, decoders, remaining mesh work and file export. GPU speed fluctuated across runs. Comparing single wall times cannot isolate the effect of individual changes.
+
+All four Rust exports matched on the mesh buffers and both PNGs. The inspection script hashes base color, metallic-roughness, positions, normals, UVs and indices in that order. This keeps the comparison stable when the PNG encoders finish in a different order.
+
+### Guided structure step
+
+I compared the previous [Rust build](https://github.com/RussellCanfield/trellis-webgpu/commit/2c1fbedb8343febff466b84b31df8186cbb7455b) with the revised transformer in one Chrome session on the same WebGPU device. Both ran the structure sampler with Scout conditioning, 4,096 tokens, seed 42 and a one-step schedule. The measurement started at the first step notification and ended after GPU synchronization. Checkpoints stayed resident. Both builds returned identical structure latents.
+
+| Measurement | Previous | Revised |
+| --- | ---: | ---: |
+| Dispatches per guided step | 939 | 782 |
+| Queue submissions per guided step | 151 | 61 |
+| Warmup, excluded | 6,142.90 ms | 5,265.42 ms |
+| Pair 1, previous first | 5,221.63 ms | 5,020.47 ms |
+| Pair 2, revised first | 5,682.86 ms | 5,204.49 ms |
+| Pair 3, revised first | 5,551.68 ms | 5,233.59 ms |
+| Pair 4, previous first | 4,995.88 ms | 5,320.61 ms |
+| **Median** | **5,386.66 ms** | **5,219.04 ms** |
+
+The median guided step took 3.1% less time in this small test. The full 12-step export took 148.00 s, up from 141.24 s in the prior run. These measurements show fewer GPU commands and do not establish an end-to-end speedup over the previous Rust build.
 
 ## Export checks
 

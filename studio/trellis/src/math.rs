@@ -47,6 +47,30 @@ pub fn linear(
     c: usize,
     act: Act,
 ) {
+    linear_into(gpu, x, weight, bias, out, rows, k, c, act, Store::Replace);
+}
+
+// The tiled kernel can write directly to the hidden state. Each output
+// element belongs to exactly one invocation, including partial tiles.
+pub(crate) enum Store<'a> {
+    Replace,
+    Add,
+    Gated(&'a Tensor, usize),
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn linear_into(
+    gpu: &Gpu,
+    x: &Tensor,
+    weight: &Tensor,
+    bias: Option<&Tensor>,
+    out: &Tensor,
+    rows: usize,
+    k: usize,
+    c: usize,
+    act: Act,
+    store: Store<'_>,
+) {
     assert!(k > 0 && k.is_multiple_of(4) && c > 0);
     assert!(x.len >= rows * k && weight.len >= c * k && out.len >= rows * c);
     if rows == 0 {
@@ -59,7 +83,9 @@ pub fn linear(
         "F16" => ("vec2u", "let p = w[i]; return vec4f(unpack2x16float(p.x), unpack2x16float(p.y));"),
         other => panic!("unsupported linear weight {other}"),
     };
-    let narrow = rows == 1 || c < 16 || !c.is_multiple_of(4);
+    // Residual projections use the vec4 epilogue even for a single
+    // occupied cell. Only the ordinary projection supports scalar tails.
+    let narrow = (rows == 1 && matches!(store, Store::Replace)) || c < 16 || !c.is_multiple_of(4);
     let (ty, get_bias, kernel, grid) = if narrow {
         let groups = (rows * c).div_ceil(64);
         (
@@ -87,6 +113,25 @@ pub fn linear(
     } else {
         format!("fn {get_bias}(i: u32) -> {ty} {{ return {ty}(0); }}")
     };
+    let store_code = if narrow {
+        assert!(matches!(store, Store::Replace));
+        String::new()
+    } else {
+        let (decl, body) = match store {
+            Store::Replace => (String::new(), "y[j] = v;".to_owned()),
+            Store::Add => (String::new(), "y[j] += v;".to_owned()),
+            Store::Gated(gate, slot) => {
+                assert!(gate.len >= (slot + 1) * c);
+                let binding = bindings.len();
+                bindings.push(gate);
+                (
+                    format!("@group(0) @binding({binding}) var<storage,read> gate:array<vec4f>;"),
+                    format!("y[j] += v * gate[col + {}u];", slot * c / 4),
+                )
+            }
+        };
+        format!("{decl} fn write_output(j:u32,col:u32,v:vec4f){{ {body} }}")
+    };
     let code = format!(
         "
         const ROWS = {rows}u;
@@ -98,6 +143,7 @@ pub fn linear(
         fn read_weight(i: u32) -> vec4f {{ {read} }}
         fn activate(v: vec4f) -> vec4f {{ {} }}
         {bias_code}
+        {store_code}
         {kernel}",
         k / 4,
         act.wgsl()

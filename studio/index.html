@@ -26,7 +26,7 @@
           <div id="drop">
             <input type="file" id="file" accept="image/png,image/jpeg,image/webp" hidden />
             <button id="pick" title="Choose a new image" aria-label="Choose a new image">
-              <img id="source" alt="Source" src="./scout.png" />
+              <img id="source" alt="Source" hidden />
               <span id="empty" hidden
                 ><i data-lucide="image-plus"></i>Drop an image here<small>PNG, JPG or WebP</small></span
               >
@@ -149,8 +149,8 @@
         two material stages. Change the seed to try another reconstruction.
       </p>
       <p>
-        Use desktop Chrome with WebGPU and enough free memory. The first run needs about 11 GB of weights. All
-        inference runs locally.
+        Use desktop Chrome with WebGPU. The first generation downloads 7.48 GB of model weights for geometry,
+        plus 3.53 GB for PBR textures. Chrome can reuse cached weights. Your image stays on this device.
       </p>
       <p>
         Target triangles controls mesh simplification. Full mesh skips simplification after repair. Exports

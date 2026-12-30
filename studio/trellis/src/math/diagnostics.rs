@@ -1,6 +1,6 @@
 //! Tiny deterministic network fragments for browser parity tests. The scalar
 //! CPU calculations are independent of WGSL tiling and online normalization.
-use super::{attention, linear, Act};
+use super::{attention, linear, linear_into, Act, Store};
 use crate::{gpu::Host, Gpu};
 use wasm_bindgen::prelude::*;
 
@@ -108,6 +108,52 @@ async fn projection(
     worst
 }
 
+// Nonzero hidden state, partial tiles, and a modulation table where the
+// gate lives in the final slot. Compare both fused stores to x + gate*(Wz+b).
+async fn residual(gpu: &Gpu, n: usize, gated: bool) -> f32 {
+    let (k, c) = (36, 68);
+    let x = values(n * k, 0.7);
+    let w = values(c * k, 1.4);
+    let b = values(c, 0.2);
+    let gate = values(c * 6, 0.5);
+    let h = values(n * c, 3.5);
+    let buffers = [&x, &w, &b, &gate, &h].map(|v| gpu.upload(v));
+    let [input, weight, bias, gates, out] = &buffers;
+    let store = if gated {
+        Store::Gated(gates, 5)
+    } else {
+        Store::Add
+    };
+    linear_into(
+        gpu,
+        input,
+        weight,
+        Some(bias),
+        out,
+        n,
+        k,
+        c,
+        Act::None,
+        store,
+    );
+    let result = gpu.read(out).await;
+    for t in &buffers {
+        gpu.free(t);
+    }
+    let mut worst = 0f32;
+    for i in 0..n {
+        for j in 0..c {
+            let mut v = b[j] as f64;
+            for l in 0..k {
+                v += x[i * k + l] as f64 * w[j * k + l] as f64;
+            }
+            let scale = if gated { gate[5 * c + j] as f64 } else { 1. };
+            worst = worst.max(error(result[i * c + j], h[i * c + j] as f64 + v * scale));
+        }
+    }
+    worst
+}
+
 async fn attend(gpu: &Gpu, d: usize, m: usize) -> f32 {
     let n = 67;
     let heads = 2;
@@ -188,6 +234,9 @@ pub async fn validate_math(host: Host) -> Vec<f32> {
         projection(&gpu, "F16", 71, 128, 68, Act::Silu, false).await,
         projection(&gpu, "BF16", 1, 256, 128, Act::Silu, true).await,
         projection(&gpu, "F32", 65, 64, 7, Act::None, true).await,
+        residual(&gpu, 69, false).await,
+        residual(&gpu, 69, true).await,
+        residual(&gpu, 1, true).await,
         attend(&gpu, 64, 67).await,
         attend(&gpu, 128, 67).await,
         attend(&gpu, 128, 35).await,

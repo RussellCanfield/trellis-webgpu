@@ -20,6 +20,7 @@ import type { Mesh } from 'three'
 import type { Job, Reply } from './inference'
 import { exportModel, assetFor, disposeAsset, type Asset } from './geometry'
 import { createViewer } from './viewer'
+import models from './models.json'
 
 createIcons({
   icons: {
@@ -277,10 +278,18 @@ async function start() {
   document.querySelector('.gpu')!.classList.toggle('ok', ready)
   if (!ready)
     el('first').textContent = 'Use desktop Chrome with WebGPU and at least 512 MiB per storage buffer.'
-  else
-    el('first').textContent = import.meta.env.VITE_MODEL_BASE
-      ? '512 px · Local model files'
-      : 'First run downloads about 11 GB'
+  else if (import.meta.env.VITE_MODEL_BASE) el('first').textContent = '512 px · Local model files'
+  else {
+    const textures = input('color')
+    const estimate = () => {
+      const geometry =
+        models.dino.size + models.ss.size + models.ssdec.size + models.shape.size + models.shapedec.size
+      const bytes = geometry + (textures.checked ? models.tex.size + models.texdec.size : 0)
+      el('first').textContent = 'First download · ' + (bytes / 1e9).toFixed(2) + ' GB'
+    }
+    textures.addEventListener('change', estimate)
+    estimate()
+  }
   enable()
   try {
     const blob = await fetch('./scout.png').then((r) => r.blob())

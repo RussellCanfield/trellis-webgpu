@@ -5,12 +5,12 @@ mod dino;
 mod ops;
 mod schedule;
 
-use crate::math::{attention, Act};
+use crate::math::{attention, linear_into, Act, Store};
 use crate::{Gpu, Tensor, Weights};
 use anyhow::{bail, ensure, Result};
 pub use dino::dino;
 use dino::TOKENS;
-use ops::{normalize, project, residual, Norm, Scratch};
+use ops::{normalize, project, Norm, Scratch};
 use schedule::{embeddings, noise, phases, Pipeline, Stats, Step};
 
 const C: usize = 1536;
@@ -120,12 +120,23 @@ struct Transformer<'a> {
     modulation: Tensor,
 }
 
+// Image conditioning first enters at block zero's cross-attention.
+// A guided step shares everything up to that point between predictions.
+enum Branch<'a> {
+    Image {
+        input: &'a Tensor,
+        save: Option<&'a Tensor>,
+    },
+    Unconditional {
+        saved: &'a Tensor,
+    },
+}
+
 impl Transformer<'_> {
-    fn predict(&self, x: &Tensor, time: &Tensor, positive: bool, out: &Tensor) {
+    fn predict(&self, time: &Tensor, branch: Branch<'_>, out: &Tensor) {
         let Self {
             g,
             w,
-            h,
             norm,
             qkv,
             attn,
@@ -134,10 +145,32 @@ impl Transformer<'_> {
             ..
         } = self;
         let n = self.n;
-        project(g, w, "input_layer", x, h, n, Act::None);
+        let h = match branch {
+            Branch::Image { input, .. } => {
+                project(g, w, "input_layer", input, &self.h, n, Act::None);
+                &self.h
+            }
+            Branch::Unconditional { saved } => saved,
+        };
         for (b, context) in self.cond.iter().enumerate() {
             let name = |s: &str| format!("blocks.{b}.{s}");
             let get = |s: &str| w.get(&name(s));
+            let add_projection = |layer: &str, src: &Tensor, store: Store| {
+                let weight = get(&format!("{layer}.weight"));
+                let bias = get(&format!("{layer}.bias"));
+                linear_into(
+                    g,
+                    src,
+                    weight,
+                    Some(bias),
+                    h,
+                    n,
+                    weight.len / C,
+                    C,
+                    Act::None,
+                    store,
+                );
+            };
             // [shift,scale,gate] for attention, followed by the MLP triple.
             g.run(
                 "
@@ -151,32 +184,39 @@ impl Transformer<'_> {
                 &[time, get("modulation"), modulation],
                 [6 * C / 512, 1, 1],
             );
-            normalize(g, h, norm, n, C, Norm::Adaptive(modulation, 0));
-            project(g, w, &name("self_attn.to_qkv"), norm, qkv, n, Act::None);
-            head_norm(
-                g,
-                qkv,
-                get("self_attn.q_rms_norm.gamma"),
-                &self.phases,
-                n,
-                3 * C,
-                0,
-            );
-            head_norm(
-                g,
-                qkv,
-                get("self_attn.k_rms_norm.gamma"),
-                &self.phases,
-                n,
-                3 * C,
-                C,
-            );
-            attention(g, qkv, 3 * C, 0, qkv, 3 * C, C, 2 * C, attn, n, n, H, HEAD);
-            project(g, w, &name("self_attn.to_out"), attn, norm, n, Act::None);
-            residual(g, h, norm, n, C, Some((modulation, 2)));
-            g.submit();
-
-            if positive {
+            if b != 0 || matches!(branch, Branch::Image { .. }) {
+                normalize(g, h, norm, n, C, Norm::Adaptive(modulation, 0));
+                project(g, w, &name("self_attn.to_qkv"), norm, qkv, n, Act::None);
+                head_norm(
+                    g,
+                    qkv,
+                    get("self_attn.q_rms_norm.gamma"),
+                    &self.phases,
+                    n,
+                    3 * C,
+                    0,
+                );
+                head_norm(
+                    g,
+                    qkv,
+                    get("self_attn.k_rms_norm.gamma"),
+                    &self.phases,
+                    n,
+                    3 * C,
+                    C,
+                );
+                attention(g, qkv, 3 * C, 0, qkv, 3 * C, C, 2 * C, attn, n, n, H, HEAD);
+                add_projection("self_attn.to_out", attn, Store::Gated(modulation, 2));
+                if b == 0 {
+                    if let Branch::Image {
+                        save: Some(saved), ..
+                    } = branch
+                    {
+                        g.copy(h, 0, saved, 0, n * C);
+                    }
+                }
+            }
+            if matches!(branch, Branch::Image { .. }) {
                 normalize(
                     g,
                     h,
@@ -211,9 +251,7 @@ impl Transformer<'_> {
                     H,
                     HEAD,
                 );
-                project(g, w, &name("cross_attn.to_out"), attn, norm, n, Act::None);
-                residual(g, h, norm, n, C, None);
-                g.submit();
+                add_projection("cross_attn.to_out", attn, Store::Add);
             } else {
                 g.run(
                     "
@@ -230,8 +268,7 @@ impl Transformer<'_> {
 
             normalize(g, h, norm, n, C, Norm::Adaptive(modulation, 3));
             project(g, w, &name("mlp.mlp.0"), norm, mlp, n, Act::GeluTanh);
-            project(g, w, &name("mlp.mlp.2"), mlp, norm, n, Act::None);
-            residual(g, h, norm, n, C, Some((modulation, 5)));
+            add_projection("mlp.mlp.2", mlp, Store::Gated(modulation, 5));
             g.submit();
         }
         normalize(g, h, norm, n, C, Norm::Plain);
@@ -355,18 +392,13 @@ pub(crate) async fn sample_with_work(
     let partials = scratch.alloc(256 * 4);
     let ratio = scratch.alloc(1);
     let identity = scratch.upload(&[1., 0.].repeat(n.max(TOKENS) * HEAD / 2));
+    let guided = schedule.iter().any(|s| s.guided);
+    let shared = guided.then(|| scratch.alloc(n * C));
     let model = Transformer {
         g: gpu,
         w,
         n,
-        cond: prepare_conditioning(
-            gpu,
-            w,
-            cond,
-            &identity,
-            schedule.iter().any(|s| s.guided),
-            &mut scratch,
-        ),
+        cond: prepare_conditioning(gpu, w, cond, &identity, guided, &mut scratch),
         phases: scratch.upload(&phases(coords)),
         identity,
         h: scratch.alloc(n * C),
@@ -415,10 +447,11 @@ pub(crate) async fn sample_with_work(
         } else {
             &x
         };
-        model.predict(input, &time, true, &positive);
+        let save = shared.as_ref().filter(|_| step.guided);
+        model.predict(&time, Branch::Image { input, save }, &positive);
         let grid = [count.div_ceil(256), 1, 1];
-        if step.guided {
-            model.predict(input, &time, false, &negative);
+        if let Some(saved) = save {
+            model.predict(&time, Branch::Unconditional { saved }, &negative);
             gpu.run(
                 include_str!("flow/moments.wgsl"),
                 &[&x, &positive, &negative, &coeff, &partials],
