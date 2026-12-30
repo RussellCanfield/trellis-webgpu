@@ -40,12 +40,12 @@ export function createViewer(canvas: HTMLCanvasElement, axis: HTMLCanvasElement)
   const floor = new T.Mesh(
     new T.PlaneGeometry(30, 30),
     new T.ShaderMaterial({
-      uniforms: { grid: { value: 1 }, footprint: { value: new T.Vector2(1, 1) } },
+      uniforms: { dark: { value: 0 }, grid: { value: 1 }, footprint: { value: new T.Vector2(1, 1) } },
       transparent: true,
       depthWrite: false,
       vertexShader: `varying vec2 p;
     void main(){ p=position.xy; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
-      fragmentShader: `varying vec2 p; uniform float grid; uniform vec2 footprint;
+      fragmentShader: `varying vec2 p; uniform float dark; uniform float grid; uniform vec2 footprint;
     void main(){
       vec2 q=p*5.;
       vec2 l=abs(fract(q-.5)-.5)/max(fwidth(q),vec2(.00001));
@@ -53,7 +53,8 @@ export function createViewer(canvas: HTMLCanvasElement, axis: HTMLCanvasElement)
       float fade=1.-smoothstep(1.,5.,length(p));
       float d=length(p/footprint);
       float shade=.16*exp(-3.*d*d)+.14*exp(-12.*d*d);
-      gl_FragColor=vec4(.12,.19,.32,shade+line*fade*.11*grid);
+      vec3 ink=mix(vec3(.12,.19,.32),vec3(.66,.75,.94),dark);
+      gl_FragColor=vec4(mix(ink,vec3(0.),dark*min(1.,shade*6.)),shade+line*fade*.11*grid);
     }`,
     }),
   )
@@ -254,6 +255,11 @@ export function createViewer(canvas: HTMLCanvasElement, axis: HTMLCanvasElement)
   }
   return {
     reset,
+    setDark(dark: boolean) {
+      floor.material.uniforms.dark.value = Number(dark)
+      wire.color.setHex(dark ? 0x9db6ff : 0x364993)
+      draw()
+    },
     setModel({ geometry, material }: Asset, character?: CharacterRig) {
       rig = character
       drag = undefined

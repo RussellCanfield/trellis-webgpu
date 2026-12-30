@@ -14,7 +14,7 @@ const files = new Set(
 
 for (const spec of Object.values(q8)) files.add(spec.url.slice(1))
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   base: './',
   server: { headers, hmr: process.env.TRELLIS_FEATURES !== 'diagnostics' },
   preview: { headers },
@@ -39,6 +39,7 @@ export default defineConfig({
     },
   ],
   worker: { format: 'es' },
-  build: { target: 'es2022' },
+  // The local service serves this directory while older tabs still import hashed chunks.
+  build: { target: 'es2022', emptyOutDir: mode === 'desktop' ? false : undefined },
   optimizeDeps: { exclude: ['onnxruntime-web'] },
-})
+}))

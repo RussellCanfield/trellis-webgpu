@@ -19,8 +19,10 @@ test('playable Scout sample, all effects, responsive tabs and WAV downloads', as
   await page.locator('#stats').waitFor()
   await page.click('#voice-tab')
   await expect(page.locator('#sound-title')).toHaveText('Scout online')
-  await page.click('#audition')
-  await expect(page.locator('#audition')).toHaveText('Pause')
+  const audio = page.locator('#listen[controls]')
+  await audio.focus()
+  await audio.press('Space')
+  await expect(audio).toHaveJSProperty('paused', false)
   await wav(page)
   await page.click('#fx-tab')
   const sizes = []
@@ -80,4 +82,56 @@ test('Stable Audio generates a stereo game effect and keeps the synth available'
   await expect(page.locator('#render-fx')).toBeVisible()
   await page.click('#fx-ai')
   await expect(page.locator('#takes button')).toHaveCount(3)
+})
+
+test('trim effects locally with native playback and keep the original PCM', async ({ page }) => {
+  await page.goto('/')
+  await page.click('#fx-tab')
+  await expect(page.locator('#wave-panel audio[controls]')).toBeVisible()
+  await expect(page.locator('#wave-panel').getByRole('button', { name: 'Play' })).toHaveCount(0)
+  for (const channels of [2, 1]) {
+    if (channels === 2) {
+      await page.click('#fx-ai')
+      await expect(page.locator('#sound-title')).toHaveText('Sword on shield')
+    } else {
+      await page.click('#fx-synth')
+      await page.click('#render-fx')
+    }
+    const title = await page.locator('#sound-title').innerText()
+    const original = await wav(page)
+    expect(original.readUInt16LE(22)).toBe(channels)
+    await page.click('#trim')
+    await page.locator('#bounds input').first().press('ArrowRight')
+    await expect(page.getByLabel('Start (s)', { exact: true })).toHaveValue('0.001')
+    const box = (await page.locator('#wave').boundingBox())!
+    await page.mouse.move(box.x + box.width, box.y + box.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 8 })
+    await page.mouse.up()
+    const duration = (original.length - 44) / (channels * 2 * 44100)
+    await expect
+      .poll(() => page.locator('#listen').evaluate((el: HTMLAudioElement) => el.duration))
+      .toBeCloseTo(duration / 2 - 0.001, 2)
+    await page.click('#cancel-trim')
+    expect((await wav(page)).equals(original)).toBe(true)
+    await page.click('#trim')
+    for (const [label, value] of [
+      ['Start (s)', '0.05'],
+      ['End (s)', '0.2'],
+    ]) {
+      const input = page.getByLabel(label, { exact: true })
+      await input.fill(value)
+      await input.press('Tab')
+    }
+    const audio = page.locator('#listen')
+    await expect(audio).toHaveJSProperty('duration', 0.15)
+    const preview = await wav(page)
+    expect(
+      preview.subarray(44).equals(original.subarray(44 + 2205 * channels * 2, 44 + 8820 * channels * 2)),
+    ).toBe(true)
+    await page.click('#keep-trim')
+    expect((await wav(page)).equals(preview)).toBe(true)
+    await page.locator('#takes').getByText(title, { exact: true }).click()
+    expect((await wav(page)).equals(original)).toBe(true)
+  }
 })

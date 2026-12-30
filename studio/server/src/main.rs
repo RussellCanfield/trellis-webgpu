@@ -144,7 +144,7 @@ async fn catalog() -> Json<Value> {
             "fx",
             "8-bit MLX · Stereo WAV",
             1.31,
-            "Apple Silicon · uv · Stability AI Community License and Gemma terms",
+            "Requires uv · Stability AI Community License and Gemma terms",
         ),
         (
             "ming",
@@ -152,7 +152,7 @@ async fn catalog() -> Json<Value> {
             "voice",
             "MLX · 44.1 kHz WAV",
             3.0,
-            "0.5B BF16 · Apple Silicon · Requires uv",
+            "0.5B BF16 · Requires uv",
         ),
         (
             "trellis",
@@ -160,7 +160,7 @@ async fn catalog() -> Json<Value> {
             "image",
             "Browser WebGPU · PBR",
             11.01,
-            "Dense local weights for WebGPU",
+            "Local weights",
         ),
         (
             "triposr",
@@ -182,9 +182,9 @@ async fn catalog() -> Json<Value> {
             "kimodo",
             "Kimodo",
             "motion",
-            "Apple Metal · Qwen · SOMA 1.2",
+            "MLX · Qwen · SOMA 1.2",
             2.41,
-            "Apple Silicon · Requires uv and Python 3.12",
+            "Requires uv and Python 3.12",
         ),
         (
             "pose",
@@ -198,6 +198,11 @@ async fn catalog() -> Json<Value> {
     let mut models: Vec<_> = items
         .into_iter()
         .map(|(id, name, task, runtime, gb, note)| {
+            let note = if !supported(id) && matches!(id, "kimodo" | "sfx" | "ming") {
+                "Requires macOS on Apple Silicon"
+            } else {
+                note
+            };
             json!({
                 "id":id,"name":name,"task":task,"runtime":runtime,"gb":gb,"note":note,
                 "installed":installed(id),"supported":supported(id),"installable":installable(id),

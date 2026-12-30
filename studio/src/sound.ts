@@ -1,9 +1,14 @@
+import { generation } from './progress'
 import { effects, synth, type Effect } from './effects'
 import { desktop, submit, type Model } from './local'
 
 type Tab = 'fx' | 'voice'
 type Clip = { name: string; file: Blob; detail: string }
-export function soundStudio(openSetup: (task: Tab) => void, lock: (busy: boolean) => void) {
+export function soundStudio(
+  error: (text?: string) => void,
+  openSetup: (task: Tab) => void,
+  lock: (busy: boolean) => void,
+) {
   const byId = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
   const btn = (id: string) => byId<HTMLButtonElement>(id)
   const field = (id: string) => byId<HTMLInputElement>(id)
@@ -14,18 +19,18 @@ export function soundStudio(openSetup: (task: Tab) => void, lock: (busy: boolean
     url = '',
     active: Clip | undefined,
     controller: AbortController | undefined
-  let installed = false,
-    available = false,
-    seed = 42
+  let ming: Model | undefined
+  let seed = 42
   let samples = new Float32Array(0)
-  const error = byId('sound-error')
   const voice = field('speaker')
   function draw() {
     const ctx = wave.getContext('2d')!
     const w = wave.width,
       h = wave.height
     ctx.clearRect(0, 0, w, h)
-    const progress = player.currentTime / (player.duration || 1)
+    const progress = tools.hidden
+      ? player.currentTime / (player.duration || 1)
+      : (start + player.currentTime * 1000) / lengthMs
     for (let x = 0; x < w; x += 6) {
       let peak = 0
       for (let i = Math.floor((x / w) * samples.length); i < Math.floor(((x + 6) / w) * samples.length); i++)
@@ -37,27 +42,89 @@ export function soundStudio(openSetup: (task: Tab) => void, lock: (busy: boolean
     byId('playhead').textContent =
       player.currentTime.toFixed(2) + ' / ' + (player.duration || 0).toFixed(2) + ' s'
   }
-  const audition = btn('audition')
-  audition.onclick = () => {
-    if (player.paused)
-      void player.play().catch(() => {
-        error.textContent = 'Playback unavailable. Save the WAV to listen.'
-      })
-    else player.pause()
+  const tools = byId('trim-tools')
+  const bounds = byId('bounds')
+  const handles = bounds.querySelectorAll('input')
+  const times = tools.querySelectorAll('input')
+  let lengthMs = 0,
+    start = 0,
+    end = 0
+  let source: ArrayBuffer
+  let previewFile: Blob
+  function listen(file: Blob) {
+    player.pause()
+    URL.revokeObjectURL(url)
+    previewFile = file
+    player.src = url = URL.createObjectURL(file)
   }
-  player.onplay = () => {
-    audition.textContent = 'Pause'
+  // Both effect generators emit canonical 44.1 kHz PCM16 WAVs. Copy whole
+  // interleaved frames without resampling, decoding or re-encoding the audio.
+  function previewTrim() {
+    const header = source.slice(0, 44)
+    const view = new DataView(header)
+    const stride = view.getUint16(32, true)
+    const offset = (ms: number) => 44 + Math.round(ms * 44.1) * stride
+    const pcm = source.slice(offset(start), end === lengthMs ? source.byteLength : offset(end))
+    view.setUint32(4, 36 + pcm.byteLength, true)
+    view.setUint32(40, pcm.byteLength, true)
+    listen(new Blob([header, pcm], { type: 'audio/wav' }))
   }
-  player.onpause = () => {
-    audition.textContent = 'Play'
+  function selection() {
+    for (const [i, ms] of [start, end].entries()) {
+      handles[i].value = String(ms)
+      times[i].value = (ms / 1000).toFixed(3)
+    }
+    bounds.style.setProperty('--start', (100 * start) / lengthMs + '%')
+    bounds.style.setProperty('--end', (100 * end) / lengthMs + '%')
+    btn('keep-trim').disabled = start === 0 && end === lengthMs
+  }
+  handles.forEach((handle, i) => {
+    function move(ms: number) {
+      if (i === 0) start = Math.max(0, Math.min(end - 1, ms))
+      else end = Math.min(lengthMs, Math.max(start + 1, ms))
+      selection()
+    }
+    handle.oninput = () => {
+      player.pause()
+      move(handle.valueAsNumber)
+    }
+    handle.onchange = previewTrim
+    times[i].onchange = () => {
+      const ms = Math.round(times[i].valueAsNumber * 1000)
+      if (Number.isFinite(ms)) move(ms)
+      else selection()
+      previewTrim()
+    }
+  })
+  btn('trim').onclick = () => {
+    player.pause()
+    start = 0
+    end = lengthMs
+    handles.forEach((handle) => (handle.max = String(lengthMs)))
+    times.forEach((time) => (time.max = String(lengthMs / 1000)))
+    selection()
+    tools.hidden = bounds.hidden = false
+    btn('trim').hidden = true
+  }
+  btn('cancel-trim').onclick = () => show(active)
+  btn('keep-trim').onclick = () => {
+    if (!active) return
+    add('fx', {
+      name: active.name + ' · Trim',
+      detail: ((end - start) / 1000).toFixed(3) + ' s · Trimmed',
+      file: previewFile,
+    })
   }
   player.ontimeupdate = player.onloadedmetadata = draw
   wave.onclick = (e) => {
-    if (player.duration) player.currentTime = (player.duration * e.offsetX) / wave.clientWidth
+    if (!player.duration) return
+    const fraction = e.offsetX / wave.clientWidth
+    const position = tools.hidden ? fraction : (fraction * lengthMs - start) / (end - start)
+    player.currentTime = player.duration * Math.max(0, Math.min(1, position))
   }
   function show(clip?: Clip) {
     player.pause()
-    URL.revokeObjectURL(url)
+    tools.hidden = bounds.hidden = btn('trim').hidden = true
     active = clip
     byId('wave-panel').hidden = !clip
     byId('empty-sound').hidden = !!clip
@@ -76,18 +143,33 @@ export function soundStudio(openSetup: (task: Tab) => void, lock: (busy: boolean
       list.append(b)
     }
     if (!clip) {
+      URL.revokeObjectURL(url)
       player.removeAttribute('src')
       player.load()
       byId('empty-sound').textContent =
         tab === 'voice' ? 'Loading Scout’s sample…' : 'Create a take to hear it here.'
       return
     }
-    player.src = url = URL.createObjectURL(clip.file)
+    listen(clip.file)
     byId('sound-title').textContent = clip.name
     byId('sound-detail').textContent = clip.detail
     void clip.file.arrayBuffer().then((data) => {
       // Workers emit interleaved PCM16. Plot peaks across both stereo channels.
       if (active !== clip) return
+      const header = new DataView(data)
+      const stride = header.getUint16(32, true)
+      if (
+        tab === 'fx' &&
+        header.getUint32(36) === 0x64617461 &&
+        header.getUint16(20, true) === 1 &&
+        header.getUint32(24, true) === 44100 &&
+        header.getUint16(34, true) === 16 &&
+        (stride === 2 || stride === 4)
+      ) {
+        source = data
+        lengthMs = Math.round((data.byteLength - 44) / stride / 44.1)
+        btn('trim').hidden = lengthMs < 2
+      }
       samples = Float32Array.from(new Int16Array(data, 44), (n) => n / 32768)
       draw()
     })
@@ -95,7 +177,8 @@ export function soundStudio(openSetup: (task: Tab) => void, lock: (busy: boolean
   function add(type: Tab, clip: Clip) {
     const bank = clips[type]
     bank.unshift(clip)
-    if (bank.length > 12) bank.pop()
+    // Keep the source when trimming the oldest take in a full session.
+    if (bank.length > 12) bank.splice(bank[12] === active && !tools.hidden ? 11 : 12, 1)
     if (tab === type) show(clip)
   }
   const kind = byId<HTMLSelectElement>('effect')
@@ -173,7 +256,7 @@ export function soundStudio(openSetup: (task: Tab) => void, lock: (busy: boolean
     byId('ai-form').hidden = !ai
     btn('fx-ai').setAttribute('aria-pressed', String(ai))
     btn('fx-synth').setAttribute('aria-pressed', String(!ai))
-    error.textContent = ''
+    error()
     if (ai && !sampleLoaded) {
       sampleLoaded = true
       void fetch('./shield.wav')
@@ -194,30 +277,32 @@ export function soundStudio(openSetup: (task: Tab) => void, lock: (busy: boolean
   btn('fx-ai').onclick = () => changeMode(true)
   btn('fx-synth').onclick = () => changeMode(false)
   fxButton.onclick = async () => {
-    if (controller) return controller.abort()
+    if (controller) return
     if (!sfx?.installed) return openSetup('fx')
     const prompt = description.value.trim().replace(/\s+/g, ' ')
-    error.textContent = ''
+    error()
     if (!prompt) {
-      error.textContent = 'Describe the sound first.'
+      error('Describe the sound first.')
       return
     }
     if (!fxSeed.reportValidity()) return
     const duration = seconds.valueAsNumber,
       seed = fxSeed.valueAsNumber
     controller = new AbortController()
+    const progress = generation(fxButton, sfx.name, () => controller?.abort())
     lock(true)
     update()
     try {
       const file = await submit(
         { provider: 'sfx', prompt, duration, seed },
         controller.signal,
-        (s) => (byId('fx-status').textContent = s + ' · Stable Audio 3'),
+        progress.report,
       )
       add('fx', { file, name: prompt.slice(0, 64), detail: duration + ' s · Stereo · Seed ' + seed })
     } catch (e) {
-      if (!controller.signal.aborted) error.textContent = String(e)
+      if (!controller.signal.aborted) error(String(e))
     } finally {
+      progress.finish()
       controller = undefined
       lock(false)
       update()
@@ -226,51 +311,40 @@ export function soundStudio(openSetup: (task: Tab) => void, lock: (busy: boolean
   function update() {
     for (const control of [description, seconds, fxSeed, btn('fx-synth'), btn('fx-ai'), btn('fx-random')])
       control.disabled = !!controller
-    fxButton.disabled = !sfx?.supported
-    fxButton.textContent = controller
-      ? 'Cancel generation'
-      : sfx?.installed
-        ? 'Generate effect'
-        : sfx?.supported
-          ? 'Set up AI effects · 1.31 GB'
-          : 'Requires local Apple Silicon'
-    byId('fx-status').textContent = sfx?.installed
-      ? '8-bit MLX · 44.1 kHz stereo WAV'
-      : sfx?.supported
-        ? 'Preview the shield sample before installing.'
-        : 'Play the sample or use the synthesizer. Generation requires local Studio on an Apple Silicon Mac.'
-
     for (const id of ['line', 'speaker', 'language', 'direction-text']) field(id).disabled = !!controller
-
-    btn('render-voice').disabled = !installed && !available
-    btn('render-voice').textContent = controller
-      ? 'Cancel voice'
-      : installed
-        ? 'Generate voice'
-        : available
-          ? 'Set up voice · 3 GB'
-          : 'Requires Apple Silicon'
-    byId('voice-status').textContent = controller
-      ? 'Generating locally with Ming 3.0…'
-      : installed
-        ? 'Ming 3.0 · Installed on this Mac'
-        : available
-          ? 'Listen to Scout before installing Ming 3.0.'
-          : desktop
-            ? 'The Ming MLX worker needs Apple Silicon. You can still play and save Scout.'
-            : 'For voice generation, start local Studio on an Apple Silicon Mac.'
+    for (const [model, action, status, label] of [
+      [sfx, fxButton, 'fx-status', 'effect'],
+      [ming, btn('render-voice'), 'voice-status', 'voice'],
+    ] as const) {
+      const enabled = model?.supported && (model.installed || model.installable)
+      action.disabled = !enabled
+      byId(status).hidden = !!controller
+      action.querySelector('span')!.textContent = !enabled
+        ? 'Preview only'
+        : model.installed
+          ? 'Generate ' + label
+          : 'Set up ' + label + (model.gb ? ' · ' + model.gb + ' GB' : '')
+      byId(status).textContent = !enabled
+        ? desktop
+          ? model?.note || 'Generation unavailable on this host.'
+          : 'Open local Studio to generate audio.'
+        : model.installed
+          ? [model.name, model.runtime].filter(Boolean).join(' · ')
+          : 'Preview the sample before installing ' + model.name + '.'
+    }
   }
   btn('render-voice').onclick = async () => {
-    if (controller) return controller.abort()
-    if (!installed) return openSetup('voice')
-    error.textContent = ''
+    if (controller) return
+    if (!ming?.installed) return openSetup('voice')
+    error()
     const style = field('direction-text').value.trim()
     const prompt = line.value.trim().replace(/\s+/g, ' ')
     if (!prompt || (voice.value === 'design' && !style)) {
-      error.textContent = 'Enter a line and a voice description.'
+      error('Enter a line and a voice description.')
       return
     }
     controller = new AbortController()
+    const progress = generation(btn('render-voice'), ming.name, () => controller?.abort())
     lock(true)
     update()
     const speaker = voice.value
@@ -284,12 +358,13 @@ export function soundStudio(openSetup: (task: Tab) => void, lock: (busy: boolean
           style: speaker === 'design' ? style : undefined,
         },
         controller.signal,
-        (s) => (byId('voice-status').textContent = s + ' · Ming 3.0'),
+        progress.report,
       )
-      add('voice', { file, name: prompt.slice(0, 64), detail: 'Ming 3.0 · ' + speaker.replace('_', ' ') })
+      add('voice', { file, name: prompt.slice(0, 64), detail: ming.name + ' · ' + speaker.replace('_', ' ') })
     } catch (e) {
-      if (!controller.signal.aborted) error.textContent = String(e)
+      if (!controller.signal.aborted) error(String(e))
     } finally {
+      progress.finish()
       controller = undefined
       lock(false)
       update()
@@ -300,16 +375,14 @@ export function soundStudio(openSetup: (task: Tab) => void, lock: (busy: boolean
   return {
     configure(models: Model[]) {
       sfx = models.find((m) => m.id === 'sfx')
-      const ming = models.find((m) => m.id === 'ming')
-      available = !!ming?.supported
-      installed = available && !!ming?.installed
+      ming = models.find((m) => m.id === 'ming')
       update()
     },
     select(next: Tab | null) {
       player.pause()
       byId('fx-panel').hidden = next !== 'fx'
       byId('voice-panel').hidden = next !== 'voice'
-      error.textContent = ''
+      error()
       if (!next) return
       tab = next
 

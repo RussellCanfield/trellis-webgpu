@@ -7,6 +7,7 @@ test('capture the Studio guide', async ({ page }) => {
   const url = new URL(origin!)
   expect(url.hostname).toBe('127.0.0.1')
   await page.setViewportSize({ width: 1360, height: 990 })
+  await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'light' })
   await page.goto(url.origin)
   await expect(page.locator('#stats')).toContainText('triangles')
   await page.evaluate(() => document.fonts.ready.then(() => true))
@@ -20,7 +21,9 @@ test('capture the Studio guide', async ({ page }) => {
   await page.setViewportSize({ width: 1360, height: 990 })
   await page.click('#rig-tab')
   await expect(page.locator('#rig-status')).toContainText('17 joints', { timeout: 20000 })
+  await page.selectOption('#theme', 'dark')
   await capture('character')
+  await page.selectOption('#theme', 'light')
   for (const [tab, title] of [
     ['sfx', 'Sword on shield'],
     ['voice', 'Scout online'],
@@ -29,6 +32,16 @@ test('capture the Studio guide', async ({ page }) => {
     if (tab === 'sfx') await page.click('#fx-ai')
     await expect(page.locator('#sound-title')).toHaveText(title)
     await expect(page.locator('#playhead')).toContainText(tab === 'sfx' ? '3.00 s' : '2.80 s')
+    if (tab === 'sfx') {
+      await page.click('#trim')
+      await page.locator('#trim-tools input').first().fill('0.1')
+      await page.locator('#trim-tools input').last().fill('2.35')
+      await page.locator('#trim-tools input').last().press('Tab')
+      await expect(page.locator('#listen')).toHaveJSProperty('duration', 2.25)
+      const download = page.waitForEvent('download')
+      await page.click('#wav')
+      await (await download).saveAs('benchmarks/sfx/shield-trim.wav')
+    }
     await capture(tab)
   }
 })

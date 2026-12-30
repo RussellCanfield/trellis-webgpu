@@ -1,7 +1,11 @@
+import { generation } from './progress'
 import './style.css'
 import { soundStudio } from './sound'
 import { desktop, models, submit, localPng, recoverPending, type Model } from './local'
 import {
+  Monitor,
+  Sun,
+  Moon,
   AudioLines,
   Mic,
   ArrowRight,
@@ -26,7 +30,7 @@ import {
 } from 'lucide'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { Mesh } from 'three'
-import type { Take } from './motion'
+import { prepareTake, motionLimit, type Take } from './motion'
 import type { Job, Reply } from './inference'
 import { CharacterRig, facing, names } from './rig'
 import type { Vector3 } from 'three'
@@ -36,6 +40,9 @@ import { checkpoints, defaultProfile, profile } from './checkpoints'
 
 createIcons({
   icons: {
+    Monitor,
+    Sun,
+    Moon,
     AudioLines,
     Mic,
     ArrowRight,
@@ -67,11 +74,27 @@ const generate = button('generate')
 const save = button('export')
 const dialog = document.querySelector('dialog')!
 const hint = el('hint')
-const bar = document.querySelector('progress')!
 const message = el('error')
 const modes = ['paint', 'clay', 'wire'] as const
 
 let viewer: ReturnType<typeof createViewer> | undefined
+const theme = el<HTMLSelectElement>('theme')
+const systemTheme = matchMedia('(prefers-color-scheme: dark)')
+theme.value = document.documentElement.style.colorScheme || 'system'
+function applyTheme() {
+  const dark = theme.value === 'system' ? systemTheme.matches : theme.value === 'dark'
+  document.documentElement.style.colorScheme = dark ? 'dark' : 'light'
+  theme.parentElement!.title = 'Theme · ' + theme.selectedOptions[0].text
+  viewer?.setDark(dark)
+}
+theme.onchange = () => {
+  applyTheme()
+  try {
+    localStorage.setItem('studio.theme', theme.value)
+  } catch {}
+}
+systemTheme.onchange = applyTheme
+applyTheme()
 let current: Asset | undefined
 let modelName = ''
 let file: File | null = null
@@ -83,6 +106,7 @@ let choices: Model[] = []
 let audioBusy = false
 let audioTab: 'fx' | 'voice' | null = null
 const sound = soundStudio(
+  error,
   (task) => openSetup(task),
   (busy) => {
     audioBusy = busy
@@ -176,8 +200,8 @@ function updateProvider() {
   el('quality-note').textContent = localImage()
     ? ''
     : missing
-      ? 'Install Quick preview for CPU or High detail for WebGPU.'
-      : 'TRELLIS.2 · Detailed mesh with optional UVs and PBR textures.'
+      ? 'Choose a model in Setup.'
+      : 'TRELLIS.2 with optional PBR textures.'
   el('trellis-controls').hidden = localImage() || missing
   el('tripo-note').hidden = imageSource.value !== 'triposr'
   el('native-note').hidden = imageSource.value !== 'native'
@@ -195,6 +219,8 @@ function drawCatalog() {
   const list = el('choices')
   list.replaceChildren()
   for (const task of ['image', 'motion', 'fx', 'voice']) {
+    const entries = choices.filter((m) => m.task === task && (m.id !== 'pose' || m.installed))
+    if (!entries.length) continue
     const title = document.createElement('h3')
     title.id = 'setup-' + task + '-heading'
     title.textContent =
@@ -206,7 +232,7 @@ function drawCatalog() {
             ? 'Sound effects'
             : 'Character voice'
     list.append(title)
-    for (const m of choices.filter((c) => c.task === task && (c.id !== 'pose' || c.installed))) {
+    for (const m of entries) {
       const row = document.createElement('div'),
         text = document.createElement('div'),
         name = document.createElement('strong'),
@@ -227,12 +253,16 @@ function drawCatalog() {
         state.textContent =
           m.id === 'trellis' && !ready
             ? 'Needs WebGPU'
-            : m.task === 'voice' || (m.task === 'image' ? imageSource : motionSource).value === m.id
+            : m.task === 'voice' ||
+                m.task === 'fx' ||
+                (m.task === 'image' ? imageSource : motionSource).value === m.id
               ? 'Selected'
               : 'Installed'
         name.append(state)
       }
-      note.textContent = [m.runtime, m.gb ? m.gb + ' GB' : '', m.note].filter(Boolean).join(' · ')
+      note.textContent = [m.supported ? m.runtime : '', m.gb ? m.gb + ' GB' : '', m.note]
+        .filter(Boolean)
+        .join(' · ')
       text.append(name, note)
       row.append(text)
       const action = document.createElement('button')
@@ -256,7 +286,13 @@ function drawCatalog() {
               ? 'Remove verified ' +
                   m.name +
                   ' weights from this computer? Environments, shared mask, Q8 files and exports will stay.'
-              : 'Install ' + m.name + ' on this computer? About ' + m.gb + ' GB plus dependencies. ' + m.note,
+              : [
+                  'Install ' + m.name + ' on this computer?',
+                  m.gb ? 'About ' + m.gb + ' GB plus dependencies.' : '',
+                  m.note,
+                ]
+                  .filter(Boolean)
+                  .join(' '),
           )
         )
           return
@@ -316,21 +352,17 @@ function drawCatalog() {
 button('models').onclick = () => openSetup()
 function deviceNote() {
   const total = choices.reduce((sum, m) => sum + (m.installed ? m.gb || 0 : 0), 0)
-  el('device-note').textContent = [
-    choices.find((m) => m.id === 'ming')?.supported ? 'Apple Silicon' : 'Local computer',
-    ready ? 'WebGPU ready' : 'WebGPU unavailable',
-    '≈ ' + total.toFixed(1) + ' GB of installed weights',
-  ].join(' · ')
+  el('device-note').textContent = [gpuStatus, '≈ ' + total.toFixed(1) + ' GB of installed weights'].join(
+    ' · ',
+  )
 
-  const apple = choices.some((m) => m.id === 'ming' && m.supported)
-  el('recommendation').textContent =
-    'Start with Quick preview for shapes. ' +
-    (ready
-      ? 'Choose High detail for textured assets. '
-      : 'High detail requires browser hardware acceleration. ') +
-    (apple
-      ? 'Try Kimodo for animation and Ming for speech.'
-      : 'UniMate can animate on CPU for noncommercial projects.')
+  const supported = (id: string) => choices.some((m) => m.id === id && m.supported)
+  el('recommendation').textContent = [
+    supported('triposr') ? 'Quick preview for shapes.' : '',
+    ready && supported('trellis') ? 'High detail for PBR textures.' : '',
+  ]
+    .filter(Boolean)
+    .join(' ')
 }
 function openSetup(task?: string) {
   drawCatalog()
@@ -339,14 +371,14 @@ function openSetup(task?: string) {
   if (task) document.getElementById('setup-' + task + '-heading')?.scrollIntoView({ block: 'center' })
 }
 button('close-catalog').onclick = () => catalog.close()
-let started = 0
-let clock: number
 let ready = false
+let gpuStatus = 'Checking WebGPU…'
 let sourceVersion = 0
 
 function error(text = '') {
   message.textContent = text
   message.hidden = !text
+  if (text) requestAnimationFrame(() => message.scrollIntoView({ block: 'nearest' }))
 }
 function enable() {
   button('rig-tab').disabled = !!worker || !viewer || rigBusy
@@ -449,25 +481,8 @@ async function setImage(next: File | null) {
   pick.value = ''
   enable()
 }
-function finish() {
-  worker?.terminate()
-  worker = null
-  window.clearInterval(clock)
-  el('progress').hidden = true
-  generate.classList.remove('stop')
-  generate.querySelector('span')!.textContent = 'Generate model'
-  enable()
-}
-function time() {
-  const s = Math.floor((performance.now() - started) / 1000)
-  el('elapsed').textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0')
-}
-
 generate.onclick = () => {
-  if (worker) {
-    finish()
-    return
-  }
+  if (worker) return
   if (!file || (!localImage() && (!ready || !input('seed').reportValidity()))) return
   const job: Job = {
     profile: profile(weights.value),
@@ -480,14 +495,18 @@ generate.onclick = () => {
   }
   const name = file.name.replace(/\.[^.]+$/, '') || 'Model'
   error()
-  started = performance.now()
-  time()
-  clock = window.setInterval(time, 500)
-  el('stage').textContent = 'Starting'
-  el('progress').hidden = false
-  bar.removeAttribute('value')
-  generate.querySelector('span')!.textContent = 'Cancel generation'
-  generate.classList.add('stop')
+  const progress = generation(
+    generate,
+    choices.find((m) => m.id === imageSource.value)?.name || 'TRELLIS.2',
+    finish,
+  )
+  const { started } = progress
+  function finish() {
+    worker?.terminate()
+    worker = null
+    progress.finish()
+    enable()
+  }
   try {
     if (localImage()) {
       const controller = new AbortController()
@@ -495,7 +514,7 @@ generate.onclick = () => {
       enable()
       const signal = controller.signal
       const status = (s: string) => {
-        if (!signal.aborted) el('stage').textContent = s
+        if (!signal.aborted) progress.report(s)
       }
       void (async () => {
         try {
@@ -507,6 +526,7 @@ generate.onclick = () => {
             status,
             imageSource.value === 'native' ? 'native' : 'triposr',
           )
+          status('Loading model')
           const asset = await importCharacter(new File([result], name + '.glb'))
           if (signal.aborted) {
             disposeAsset(asset)
@@ -535,9 +555,7 @@ generate.onclick = () => {
     enable()
     browserWorker.onmessage = ({ data }: MessageEvent<Reply>) => {
       if (data.type === 'status') {
-        el('stage').textContent = data.message
-        if (data.fraction === undefined) bar.removeAttribute('value')
-        else bar.value = data.fraction
+        progress.report(data.message, data.fraction)
         return
       }
       finish()
@@ -654,7 +672,7 @@ function buttonsForRig() {
   play.textContent = playing ? 'Pause' : 'Play'
   button('fit').querySelector('span')!.textContent = rig ? 'Refit skeleton' : 'Auto-fit skeleton'
   if (!rigBusy)
-    rigStatus.textContent = rig ? '17 joints bound · Local rig' : 'Open a GLB or fit the current model.'
+    rigStatus.textContent = rig ? rig.joints.length + ' joints bound' : 'Open a GLB or fit the current model.'
   save.lastChild!.textContent = rigMode ? 'Export rig' : 'Export GLB'
   enable()
 }
@@ -855,13 +873,12 @@ function updateClips() {
     option.dataset.extra = 'true'
     motion.add(option)
   }
-  el('clip-count').textContent = (rig?.clips.length ?? 5) + ' clips'
+  el('clip-count').textContent = (rig?.clips.length ?? motion.options.length - 1) + ' clips'
   el('extra-actions').hidden = !extra
   if (!extra) take = undefined
   el('motion-note').textContent = extra
-    ? extra.duration.toFixed(2) +
-      ' s · Export includes all six clips. Adding another motion replaces the extra clip.'
-    : 'Export includes the skeleton, materials and all five looping clips.'
+    ? extra.duration.toFixed(2) + ' s · A new motion replaces this clip.'
+    : 'Export includes the rig and all clips.'
 }
 motionSource.onchange = () => {
   remember('motion', motionSource.value)
@@ -876,17 +893,15 @@ function selectSource() {
   el('motion-generate').hidden = source === 'pose' || source === 'builtin' || source === 'bvh'
   button('make-motion').hidden = source === 'builtin' || source === 'bvh'
   el('duration-field').hidden = source !== 'kimodo'
-  el('loop-options').hidden = !choices.some((m) => m.id === source && m.loop !== 'none')
+  const selected = choices.find((m) => m.id === source)
+  el('loop-options').hidden = !selected?.loop || selected.loop === 'none'
   el('loop-info').textContent =
-    source === 'kimodo'
-      ? 'Experimental. Kimodo can cut out most of an action. Check the duration and try another seed if needed.'
-      : 'Experimental. UniMate matches endpoint poses. Check timing and foot contact before exporting.'
-  el('motion-cost').textContent =
-    source === 'kimodo'
-      ? 'Metal · Qwen · 30 fps. Only your prompt and settings go to local Kimodo.'
-      : source === 'custom'
-        ? 'Only the prompt goes to your configured local command.'
-        : '30 fps · Noncommercial weights. Only your prompt and 17 joints go to local UniMate.'
+    selected?.loop === 'cycle'
+      ? 'Loops can shorten the action. Check timing before export.'
+      : 'Check timing and foot contact before export.'
+  el('motion-cost').textContent = selected
+    ? [selected.runtime, source === 'unimate' ? 'Noncommercial' : ''].filter(Boolean).join(' · ')
+    : ''
 }
 button('remove-motion').onclick = () => {
   resetPlayback()
@@ -913,26 +928,17 @@ async function addMotion(file?: File) {
   if (!file && ['unimate', 'kimodo'].includes(provider) && !input('motion-seed').reportValidity()) return
   if (!file && !prompt) return error('Describe the motion first.')
   const controller = new AbortController()
-  const cancel = button('cancel-motion')
-  cancel.hidden = !!file
-  const start = performance.now()
-  function timer() {
-    cancel.textContent = 'Cancel motion · ' + Math.floor((performance.now() - start) / 1000) + ' s'
-  }
-  timer()
-  const interval = window.setInterval(timer, 1000)
-  cancel.onclick = () => controller.abort()
+  const progress = file
+    ? undefined
+    : generation(button('make-motion'), choices.find((m) => m.id === provider)?.name || 'Motion', () =>
+        controller.abort(),
+      )
   rigBusy = true
-  rigStatus.textContent = file
-    ? 'Reading BVH…'
-    : loop
-      ? 'Generating reference and loop…'
-      : 'Generating local motion…'
+  if (file) rigStatus.textContent = 'Reading BVH…'
+  if (photo) progress?.report('Reading pose')
   error()
   buttonsForRig()
-  if (!file) cancel.scrollIntoView({ block: 'nearest' })
   try {
-    const { prepareTake, motionLimit } = await import('./motion')
     let text
     if (file) {
       if (file.size > motionLimit) throw Error('Choose a BVH up to 8 MiB.')
@@ -950,18 +956,18 @@ async function addMotion(file?: File) {
           joints: provider === 'unimate' ? rig.joints.map((j) => j.toArray()) : undefined,
         },
         controller.signal,
-        (phase) => (rigStatus.textContent = phase + ' · ' + motionSource.selectedOptions[0].text),
+        progress!.report,
       )
+      progress?.report('Applying motion')
       text = await response.text()
+      controller.signal.throwIfAborted()
     }
     const next = prepareTake(text, file ? file.name.replace(/\.bvh$/i, '') : prompt, file, loop)
     applyTake(next)
   } catch (e) {
     if (!controller.signal.aborted) error(e instanceof Error ? e.message : 'Could not add motion.')
   } finally {
-    window.clearInterval(interval)
-    cancel.hidden = true
-    cancel.onclick = null
+    progress?.finish()
     rigBusy = false
     buttonsForRig()
   }
@@ -1017,6 +1023,7 @@ function updateEstimate() {
 async function start() {
   try {
     viewer = createViewer(el('view'), el('axis'))
+    applyTheme()
     viewer.onEdit(editJoint)
   } catch {
     hint.textContent = 'Enable WebGL 2 to preview the model. GLB export is still available.'
@@ -1038,8 +1045,11 @@ async function start() {
     ?.requestAdapter({ powerPreference: 'high-performance' })
     .catch(() => null)
   ready = !!adapter && adapter.limits.maxStorageBufferBindingSize >= 512 * 1024 ** 2
-  el('gpu-label').textContent = desktop ? 'Local studio' : ready ? 'WebGPU ready' : 'WebGPU unavailable'
-  document.querySelector('.gpu')!.classList.toggle('ok', ready || (desktop && choices.length > 0))
+  gpuStatus = ready ? 'WebGPU ready' : adapter ? 'WebGPU below 512 MiB per buffer' : 'WebGPU unavailable'
+  const connected = !button('models').hidden
+  el('gpu-label').textContent = desktop ? (connected ? 'Local studio' : 'Service offline') : gpuStatus
+  document.querySelector('.gpu')!.classList.toggle('ok', desktop ? connected : ready)
+  if (catalog.open) drawCatalog()
   if (desktop && !ready && !localImage() && choices.some((m) => m.id === 'triposr' && m.installed)) {
     let stored = false
     try {

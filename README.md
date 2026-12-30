@@ -6,7 +6,7 @@ Build game assets on your computer. Turn a cutout into a 3D model, fit a humanoi
 
 ![Scout in the 3D model workspace with a transparent input, quality selector and textured preview](studio/benchmarks/game-studio.jpg)
 
-[Scout input](studio/public/scout.png) · [Textured GLB](studio/public/scout.glb) · [Shield impact](studio/public/shield.wav) · [Voice sample](studio/public/scout-voice.wav)
+[Scout input](studio/public/scout.png) · [Textured GLB](studio/public/scout.glb) · [Animated GLB](studio/benchmarks/scout-run.glb) · [Shield impact](studio/public/shield.wav) · [Voice sample](studio/public/scout-voice.wav)
 
 ## Run Studio
 
@@ -22,6 +22,8 @@ npm run local
 ```
 
 Open [127.0.0.1:5180](http://127.0.0.1:5180). Leave the terminal running. On subsequent launches, run `npm run local` from `studio/`. If the port is busy, use `STUDIO_PORT=5181 npm run local` and open the printed URL.
+
+Use the theme icon next to Help to choose **System**, **Light** or **Dark**. Studio remembers your choice in this browser.
 
 **Try it before downloading any models.** Open **Character** with Scout loaded. Wait for the 17 joints to appear, choose **Walk** in Motion preview, then **Export rig**. You can also import an unrigged GLB, load a BVH, make synth effects and listen to the supplied recordings.
 
@@ -74,6 +76,10 @@ Weights live under `studio/models/`. **Remove** verifies and removes known weigh
 
 ## Try the examples
 
+**Follow a generation job.** The same panel shows the model, current stage and elapsed time for 3D, motion, AI effects and voice. A percentage appears when the worker reports progress for a stage. Use **Cancel generation** to stop the job.
+
+![TripoSR generating a model with elapsed time and a cancel button](studio/benchmarks/game-progress.png)
+
 ### Reconstruct Scout
 
 Drop the [Scout PNG](studio/public/scout.png) into **3D model**. Use **Quick preview** to check the silhouette. For a textured GLB, select **High detail**, expand **Generation settings**, and use original weights, 12 steps, seed 42, a 300,000 triangle target and PBR textures. Choose **Generate model**, orbit to check the back, then **Export GLB**.
@@ -82,20 +88,24 @@ On one M4 Max with 64 GiB, the repeat CPU preview took 6 seconds. The browser PB
 
 ### Rig and animate a character
 
-![Scout with its fitted skeleton, motion preview and Kimodo controls](studio/benchmarks/game-character.jpg)
+![Dark theme showing Scout with its fitted skeleton, motion preview and Kimodo controls](studio/benchmarks/game-character.jpg)
 
 1. Open **Character** with an upright humanoid. Check **Facing direction**. In **Rest pose**, adjust the wrists, elbows and knees, then orbit to inspect joint depth.
 2. Under **Add motion**, select **Text · Kimodo** and try `A standing person waves hello with their left hand.` Start with four seconds, seed 42 and Loop off. Alternatively, try **Text · UniMate** or import a BVH.
 3. Choose **Generate motion**, inspect the take and **Save BVH** before trying another. **Export rig** includes the five built-in animations and one extra take.
 
+**Try a finished character.** Download [Scout running](studio/benchmarks/scout-run.glb) and open it in a glTF viewer or game engine. Select **Loop · Run**. To reproduce this example, generate Scout with **Quick preview**, open **Character**, select **Text · Kimodo** and use `Run`, four seconds, seed 43 and **Loop** on. This example uses vertex colors.
+
 ### Make sounds and dialogue
 
 | [Sound FX](studio/benchmarks/game-sfx.jpg) | [Voice](studio/benchmarks/game-voice.jpg) |
 | --- | --- |
-| ![AI effects prompt, seed, waveform and saved takes](studio/benchmarks/game-sfx.jpg) | ![Ming speaker, script and waveform](studio/benchmarks/game-voice.jpg) |
-| Try *A single sci-fi laser blaster shot with a descending electronic zap and a short echo.* Use 2 seconds and seed 11. [Hear the result](studio/benchmarks/sfx/laser.wav) | Choose Emma, English and *Scout online. Ready for the next mission.* [Hear the result](studio/public/scout-voice.wav) |
+| ![Shield impact with two trim handles and precise start and end times](studio/benchmarks/game-sfx.jpg) | ![Ming speaker, script and waveform](studio/benchmarks/game-voice.jpg) |
+| Open **AI effects** to preview the [shield impact](studio/public/shield.wav). Trim from 0.100 to 2.350 seconds to match the [2.25-second cut](studio/benchmarks/sfx/shield-trim.wav). | Choose Emma, English and *Scout online. Ready for the next mission.* [Hear the result](studio/public/scout-voice.wav) |
 
-Select a take, click the waveform to seek, then **Save WAV**. Import the audio separately into your game engine. [More audio examples and setup](studio/README.md#sound-effects-and-voice)
+In **Sound FX**, select a take and choose **Trim**. Drag the two handles or enter start and end times in seconds. Use the browser player to preview the selection. **Save as new take** keeps the original in the session. **Save WAV** downloads the current selection directly. Import the audio separately into your game engine. [More audio examples and setup](studio/README.md#sound-effects-and-voice)
+
+For a different effect, try *A single sci-fi laser blaster shot with a descending electronic zap and a short echo.* Use 2 seconds and seed 11. [Hear the laser](studio/benchmarks/sfx/laser.wav) or [see the prompts and settings](studio/benchmarks/sfx/requests.json).
 
 ## Known limitations
 

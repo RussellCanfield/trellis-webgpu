@@ -14,7 +14,13 @@ npm ci
 npm run local
 ```
 
-Open [Local Studio](http://127.0.0.1:5180). Run the remaining commands from `studio/`. To change the port, stop the service and run `STUDIO_PORT=5181 npm run local`. This builds a local edition in `dist-local/` and starts the Rust service. Restart it after editing application code.
+Open [Local Studio](http://127.0.0.1:5180). Run the remaining commands from `studio/`. To change the port, stop the service and run `STUDIO_PORT=5181 npm run local`. This builds a local edition in `dist-local/` and starts the Rust service. For frontend edits, run `npm run build:local` in another terminal and reload the tab after saving your work. Restart the service after changing Rust server code.
+
+### Appearance and progress
+
+- The theme icon beside Help switches between **System**, **Light** and **Dark**. The choice persists per browser origin.
+- For 3D, motion, AI effects and voice, check the generation panel for the model, stage and elapsed time. The percentage applies to the current stage. A moving bar means the worker has no measured fraction yet.
+- **Cancel generation** stops the current job. Save GLB, BVH and WAV files you want to keep before refreshing.
 
 ## Local Studio with configurable models
 
@@ -29,11 +35,11 @@ Open **Setup** to install a model and see what your machine supports. **Use** sw
 
 ## Sound effects and voice
 
-- Open **Sound FX** or add `#fx` to the URL. Pick a sound, set duration, pitch and texture, then **Create & play**. The [browser synthesizer](src/effects.ts) needs no weights or external service. It uses procedural presets, not text prompts.
+- Open **Sound FX** or add `#fx` to the URL. Pick a sound, set duration, pitch and texture, then **Generate effect**. The [browser synthesizer](src/effects.ts) needs no weights or external service. It uses procedural presets, not text prompts.
 - Open **Sound FX → AI effects** or add `#sfx`. Play the [included shield sample](public/shield.wav). On Apple Silicon install Stable Audio 3 Small SFX in **Setup** or run `npm run models:sfx`. The [Moonbox 8-bit MLX build](https://huggingface.co/moonbox-dev/stable-audio-3-small-sfx-MLX) uses a separate environment, about 1.31 GB of assets plus dependencies. Review the [Stability license](https://huggingface.co/moonbox-dev/stable-audio-3-small-sfx-MLX/blob/main/LICENSE.md) and [Gemma terms](https://huggingface.co/moonbox-dev/stable-audio-3-small-sfx-MLX/blob/main/LICENSE_GEMMA.md). Describe a sound in English, choose 1–30 seconds, then generate. Shuffle the seed for another take. Test with `TRELLIS_SFX_E2E=http://127.0.0.1:5180 npx playwright test tests/audio.spec.ts` while the service is running.
 - Open **Voice** or add `#voice`. Play the [included Scout sample](public/scout-voice.wav) in either edition. For generation, install **Ming 3.0** through **Setup** or run `npm run models:ming`. This uses the [Ming 3.0 TTS](https://github.com/inclusionAI/Ming-3.0-tts) [0.5B BF16 MLX conversion](https://huggingface.co/mlx-community/Ming-3.0-tts-0.5B-bf16) and mlx-audio 0.6.13 in a separate Python 3.12 environment. The current worker requires Apple Silicon and about 3 GB of weights plus dependencies.
 - Write a line of up to 220 characters in the selected language. Choose one of five English voices or **Describe a voice** and give a short delivery instruction. Audition the wording and pronunciation before use. The language menu does not translate the script. Studio remembers the speaker and language locally.
-- Click a waveform to seek. Select a take and choose **Save WAV** to download 44.1 kHz 16-bit PCM. AI effects are stereo. Voice and synth cues are mono. Audio is a separate game asset. The last 12 takes per audio workspace live in the tab until reload. Save any you want to keep.
+- Click a waveform to seek. In Sound FX, choose **Trim** to adjust both ends, then **Save as new take** to keep both versions. Select a take and choose **Save WAV** to download 44.1 kHz 16-bit PCM. AI effects are stereo. Voice and synth cues are mono. Audio is a separate game asset. The last 12 takes per audio workspace live in the tab until reload. Save any you want to keep.
 - On this M4 Max the first standalone Scout line produced 2.80 seconds of speech in 4.67 seconds wall time with a 3.62 GB process peak footprint. Run `TRELLIS_MING_E2E=http://127.0.0.1:5180 npx playwright test tests/audio.spec.ts` while local Studio is running to exercise the real voice worker.
 
 ## Browser-only edition
@@ -213,6 +219,7 @@ The GPU must expose at least 512 MiB per storage binding. Several GiB of availab
 | Installation fails | Check disk space and the service terminal. Run `uv --version`, `git --version` and `curl --version` in the shell that launches Studio. Retry the specific installer after fixing the error. |
 | A Q8 file is missing | Use Original or [build the matching pack](#optional-q8-weights). Keep the local mirror and browser cache separate when diagnosing missing files. |
 | A clip loses the end of an action | Disable Loop and generate again with the same seed. Try another seed for a different take. Check several repeats before saving. |
+| An older tab reports a missing module after an update | Save your takes, reload the tab and retry. Local builds retain older hashed assets for open tabs. Close those tabs before clearing `dist-local/`. |
 | A reload interrupted generation | If the local service is still running, use **Recover job** in the same tab. This downloads the result file. It cannot restore scene edits or the session audio list. |
 
 ## Verification and hosting
@@ -224,8 +231,6 @@ npm run check
 cargo test --manifest-path server/Cargo.toml
 node --test tests/remove-weights.test.mjs
 ```
-
-With Local Studio running in another terminal, refresh the screenshots using `STUDIO_SCREENSHOTS=http://127.0.0.1:5180 npx playwright test tests/screenshots.spec.ts`. The test captures the installed options on that machine. It uses bundled samples and does not run inference.
 
 
 ```sh
@@ -239,6 +244,18 @@ npm run preview
 The standard tests check Rust behavior, GPU kernels against scalar references, and the browser viewer. Extended tests also check background removal and full inference on the example. The full run takes several minutes. See [benchmark instructions](benchmarks/README.md) for the browser and reference measurements.
 
 Host `dist/` on HTTPS or localhost. Set the `Cross-Origin-Opener-Policy` header to `same-origin` and `Cross-Origin-Embedder-Policy` to `require-corp` for multithreaded background removal. For a standalone deployment using Hugging Face, build with `VITE_MODEL_BASE='' npm run build`. Local mirror builds expect the checkpoint files under the configured base. The preview server serves the local mirror at `./models/` without copying the weights into `dist/`.
+
+## Refresh the screenshots and example exports
+
+With Local Studio running on the default port, run these commands from `studio/` in another terminal.
+
+```sh
+export STUDIO_SCREENSHOTS=http://127.0.0.1:5180
+npx playwright test tests/screenshots.spec.ts
+TRELLIS_LOCAL_E2E="$STUDIO_SCREENSHOTS" npx playwright test tests/local.spec.ts -g 'TripoSR to Kimodo'
+```
+
+The first test captures the five editor views and saves the trimmed shield WAV from the bundled sample. The second requires installed TripoSR and Kimodo workers. It captures the generation panel and writes [Scout running](benchmarks/scout-run.glb) after verifying the rig and loop endpoints.
 
 ## Credits
 

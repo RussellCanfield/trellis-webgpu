@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { readFile } from 'node:fs/promises'
+import { copyFile, readFile } from 'node:fs/promises'
 const endpoint = process.env.TRELLIS_LOCAL_E2E
 test.beforeEach(async ({ page }) => {
   test.skip(!endpoint, 'Start npm run local and set TRELLIS_LOCAL_E2E')
@@ -49,10 +49,19 @@ test('model controls send explicit install and removal requests', async ({ page 
 })
 test('TripoSR to Kimodo with loop, seed and skinned GLB', async ({ page }, info) => {
   test.setTimeout(240000)
+  const capture = process.env.STUDIO_SCREENSHOTS === endpoint
+  if (capture) {
+    await page.setViewportSize({ width: 1360, height: 990 })
+    await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'light' })
+  }
   await page.selectOption('#image-model', 'triposr')
   await page.reload()
   await expect(page.locator('#image-model')).toHaveValue('triposr')
   await page.click('#generate')
+  if (capture) {
+    await expect(page.locator('#stage')).toHaveText('Generating', { timeout: 30000 })
+    await page.locator('#progress').screenshot({ path: 'benchmarks/game-progress.png' })
+  }
   await expect(page.locator('#badge')).toContainText('TripoSR', { timeout: 100000 })
   await page.click('#rig-tab')
   await page.selectOption('#motion-source', 'kimodo')
@@ -80,5 +89,76 @@ test('TripoSR to Kimodo with loop, seed and skinned GLB', async ({ page }, info)
       28 + data.readUInt32LE(12) + (doc.bufferViews[a.bufferView].byteOffset ?? 0) + (a.byteOffset ?? 0)
     const end = offset + (a.count - 1) * size
     expect(data.subarray(offset, offset + size).equals(data.subarray(end, end + size))).toBe(true)
+  }
+  if (capture) await copyFile(path, 'benchmarks/scout-run.glb')
+})
+
+test('catalog capabilities and progress follow the current host', async ({ page }) => {
+  const providers = [
+    ['triposr', 'image'],
+    ['unimate', 'motion'],
+    ['sfx', 'fx'],
+    ['ming', 'voice'],
+    ['kimodo', 'motion'],
+  ].map(([id, task]) => ({
+    id,
+    task,
+    name: 'Test ' + id,
+    runtime: id === 'kimodo' ? 'Metal' : 'CPU',
+    installed: id !== 'kimodo',
+    supported: id !== 'kimodo',
+    gb: 2.7,
+    loop: 'none',
+    installable: id !== 'kimodo',
+  }))
+  await page.route('**/api/v1/models', (route) => route.fulfill({ json: { models: providers } }))
+  await page.route('**/api/v1/jobs', (route) => route.fulfill({ json: { id: 'test-run' } }))
+  let phase = 'queued'
+  let cancelled = 0
+  await page.route('**/api/v1/jobs/test-run', (route) => {
+    if (route.request().method() === 'DELETE') cancelled++
+    return route.fulfill({ json: { phase, error: 'Worker unavailable' } })
+  })
+  await page.reload()
+  await page.click('#models')
+  await expect(page.locator('#catalog')).not.toContainText(/Metal|Apple Silicon/)
+  await expect(page.locator('#catalog')).toContainText('2.7 GB')
+  await page.click('#close-catalog')
+  await page.uncheck('#mask')
+  for (const [index, [tab, action]] of [
+    ['create', 'generate'],
+    ['rig', 'make-motion'],
+    ['fx', 'generate-fx'],
+    ['voice', 'render-voice'],
+  ].entries()) {
+    await page.click('#' + tab + '-tab')
+    if (tab === 'rig') {
+      await expect(page.locator('#rig-status')).toContainText('joints')
+      await page.selectOption('#motion-source', 'unimate')
+      await page.fill('#prompt', 'Wave')
+    }
+    if (tab === 'fx') await page.click('#fx-ai')
+    const start = page.locator('#' + action)
+    phase = 'queued'
+    await start.click()
+    const panel = page.locator('#progress')
+    await expect(panel).toBeInViewport()
+    await expect(page.locator('#job-name')).toHaveText(providers[index].name)
+    await expect(page.locator('#stage')).toHaveText('Queued')
+    await expect(panel.locator('progress:indeterminate')).toHaveCount(1)
+    phase = 'running'
+    await expect(page.locator('#stage')).toHaveText('Generating')
+    await expect(page.locator('#elapsed')).toHaveText(/\d+:\d\d/)
+    if (process.env.REVIEW_UI && tab === 'rig')
+      await page.screenshot({ path: 'test-results/review-progress.jpg' })
+    await panel.getByRole('button', { name: 'Cancel generation' }).click()
+    await expect.poll(() => cancelled).toBe(index + 1)
+    await expect(panel).toBeHidden()
+    await expect(start).toBeEnabled()
+    phase = 'failed'
+    await start.click()
+    await expect(page.locator('#error')).toContainText('Worker unavailable')
+    await expect(panel).toBeHidden()
+    await expect(start).toBeEnabled()
   }
 })
