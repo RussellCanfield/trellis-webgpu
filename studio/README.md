@@ -1,6 +1,6 @@
 # Trellis Studio
 
-Turn one photo into a three-dimensional, vertex-colored GLB in desktop Chrome. The page runs the **512 px Microsoft TRELLIS.2-4B** pipeline on the local GPU. Drop or paste an image, adjust sampling, inspect the mesh, and export it. With a transparent PNG the entire reconstruction runs through Rust/WASM and WebGPU. Opaque photos can first use a small U²-Netp model via ONNX Runtime Web.
+Turn one photo into a UV-mapped 3D model with PBR textures in a single GLB in desktop Chrome. The page runs the **512 px Microsoft TRELLIS.2-4B** pipeline on the local GPU. Drop or paste an image, adjust sampling, inspect the mesh, and export it. With a transparent PNG the entire reconstruction runs through Rust/WASM and WebGPU. Opaque photos can first use a small U²-Netp model via ONNX Runtime Web.
 
 [Performance on Apple M4 Max](benchmarks/README.md) · [Example GLB](public/scout.glb) · [Example input](public/scout.png)
 
@@ -18,7 +18,7 @@ npm ci
 npm run dev
 ```
 
-Open the local URL printed by Vite. The example mesh loads immediately. **Generate model** starts inference. The first colored run retrieves roughly 11 GB of model weights from Hugging Face and caches them in origin-private browser storage. The source image stays in the browser. For a local mirror, run these commands in `studio/` before starting Vite.
+Open the local URL printed by Vite. The example mesh loads immediately. **Generate model** starts inference. The first textured run retrieves roughly 11 GB of model weights from Hugging Face and caches them in origin-private browser storage. The source image stays in the browser. For a local mirror, run these commands in `studio/` before starting Vite.
 
 ```sh
 npm run models
@@ -30,10 +30,10 @@ The downloader verifies SHA-256 against [the pinned manifest](src/models.json) a
 ## Using the studio
 
 - Pick one visible object on a plain background. A transparent PNG avoids segmentation. If the automatic mask misses details, supply a cutout.
-- Begin at 12 steps and seed 42. Lower steps trade reconstruction quality for time. Changing the seed changes the generated object. Turning off color skips the last flow transformer and decoder.
-- The triangle setting is approximate. **Full mesh** retains the raw dual grid, which can exceed two million triangles. The smaller settings cluster connected vertices and smooth the result.
-- Drag to orbit, scroll to zoom, and right-drag to pan. The three shading modes leave the exported geometry and colors intact. The previous model remains available during a run and after cancellation.
-- One view cannot determine the unseen side. Inspect all sides, thin surfaces, seams and detached parts. This is a visual mesh. Open edges or inconsistent winding can require repair for printing. Materials use vertex colors, without UV atlases or baked PBR maps.
+- Begin at 12 steps and seed 42. Lower steps trade reconstruction quality for time. Changing the seed changes the generated object. Turning off **PBR textures** skips the last flow transformer, decoder, UV layout and texture bake.
+- The triangle setting is approximate. All settings repair and smooth the surface. **Full mesh** skips edge collapse and can exceed two million triangles. The smaller settings preserve edge connectivity while reducing the triangle count.
+- Drag to orbit, scroll to zoom, and right-drag to pan. The three shading modes leave the exported geometry and materials intact. The previous model remains available during a run and after cancellation.
+- One view cannot determine the unseen side. Inspect all sides, thin surfaces, seams and detached parts. Repair wraps the surface in a one-voxel shell and fills enclosed cavities. Narrow gaps can close. Check for self-intersections and disconnected pieces before printing.
 
 ## Architecture
 
@@ -45,9 +45,10 @@ The independent application has no .NET or Blazor build or runtime dependency. T
 | Three samplers | [flow.rs](trellis/src/flow.rs), [schedule.rs](trellis/src/flow/schedule.rs) | Structure, shape and material flows, guidance and Euler updates |
 | GPU math | [math.rs](trellis/src/math.rs), [shaders](trellis/src/math) | Tiled matrix multiplication, streaming attention, subgroup and portable paths |
 | Decoders | [sparse.rs](trellis/src/sparse.rs), [sparse kernels](trellis/src/sparse) | Dense occupancy, sparse 3D convolutions, guided subdivision, dual-grid mesh |
-| Finishing | [finish.rs](trellis/src/finish.rs) | Connected vertex clustering, mesh cleanup and bilateral smoothing |
+| Repair | [repair.rs](trellis/src/finish/repair.rs) | Distance field, exterior flood fill, marching cubes, bilateral smoothing, topology-preserving simplification |
+| Material | [atlas.rs](trellis/src/finish/atlas.rs) | Projected UV charts, seam splitting, sparse six-channel sampling and eight passes of edge dilation |
 
-The worker runs the Rust graph. [The WebGPU host](src/gpu.ts) submits command buffers, reuses scratch allocations and releases checkpoints between stages. [The loader](src/weights.ts) streams SafeTensors into GPU buffers one tensor at a time. Large weights keep the checkpoint precision. Small constants and activations use float32. Three.js renders the result with WebGL 2 and writes the GLB.
+The worker runs the Rust graph. [The WebGPU host](src/gpu.ts) submits command buffers, reuses scratch allocations and releases checkpoints between stages. [The loader](src/weights.ts) streams SafeTensors into GPU buffers one tensor at a time. Large weights keep the checkpoint precision. Small constants and activations use float32. Mesh processing and baking run in Rust/WASM on the worker CPU. Three.js renders with WebGL 2 and embeds two 2048 × 2048 PNGs in the GLB. Base color uses sRGB. Roughness is in green and metallic in blue in the linear material map. As in upstream, the material renders opaque.
 
 The GPU must expose at least 512 MiB per storage binding. Several GiB of available GPU memory are needed even though only one checkpoint is active. Very dense inputs can exceed device limits. Tests ran on an M4 Max with 64 GiB unified memory. Other GPUs may be slower or run out of memory. Higher-resolution cascade pipelines, rigging and animation remain in the upstream application.
 

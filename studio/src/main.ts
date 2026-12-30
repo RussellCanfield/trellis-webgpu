@@ -16,9 +16,9 @@ import {
   X,
 } from 'lucide'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { Mesh, type BufferGeometry } from 'three'
+import type { Mesh } from 'three'
 import type { Job, Reply } from './inference'
-import { exportModel, geometryFor } from './geometry'
+import { exportModel, assetFor, disposeAsset, type Asset } from './geometry'
 import { createViewer } from './viewer'
 
 createIcons({
@@ -52,7 +52,7 @@ const message = el('error')
 const modes = ['paint', 'clay', 'wire'] as const
 
 let viewer: ReturnType<typeof createViewer> | undefined
-let current: BufferGeometry | undefined
+let current: Asset | undefined
 let modelName = ''
 let file: File | null = null
 let worker: Worker | null = null
@@ -92,13 +92,15 @@ function toggle(id: string) {
   target.setAttribute('aria-pressed', String(on))
   return on
 }
-function show(g: BufferGeometry, name: string, badge: string) {
-  current = g
+function show(asset: Asset, name: string, badge: string) {
+  if (current) disposeAsset(current)
+  current = asset
+  const g = asset.geometry
+  viewer?.setModel(asset)
   modelName = name
-  const hasColor = g.hasAttribute('color')
+  const hasColor = !!asset.material.map
   button('paint').disabled = !hasColor
   mode(hasColor ? 'paint' : 'clay')
-  viewer?.setModel(g)
   el('model-name').textContent = name
   el('badge').textContent = badge
   el('stats').textContent =
@@ -191,9 +193,9 @@ generate.onclick = () => {
       finish()
       if (data.type === 'error') return error(data.message)
       console.table(data.mesh.timings)
-      window.dispatchEvent(new CustomEvent('trellis:complete', { detail: data.mesh.timings }))
       const duration = ((performance.now() - started) / 1000).toFixed(1)
-      show(geometryFor(data.mesh), name, duration + ' s')
+      show(assetFor(data.mesh), name, duration + ' s')
+      window.dispatchEvent(new CustomEvent('trellis:complete', { detail: data.mesh.timings }))
       if (matchMedia('(max-width:760px)').matches) el('viewport').scrollIntoView()
     }
     worker.onerror = (event) => {
@@ -284,8 +286,9 @@ async function start() {
     const blob = await fetch('./scout.png').then((r) => r.blob())
     if (!sourceVersion) await setImage(new File([blob], 'Scout.png', { type: 'image/png' }))
     const { scene } = await new GLTFLoader().loadAsync('./scout.glb')
-    const object = scene.getObjectByProperty('isMesh', true) as Mesh
-    if (!current) show(object.geometry, 'Scout', 'Example')
+    const object = scene.getObjectByProperty('isMesh', true) as Mesh & Asset
+    if (!current) show(object, 'Scout', 'Example')
+    else disposeAsset(object)
   } catch (e) {
     console.error(e)
     hint.textContent = 'Generate a model to preview it here.'

@@ -11,11 +11,15 @@ pub mod sparse;
 use anyhow::{ensure, Result};
 use wasm_bindgen::prelude::*;
 
+#[derive(Default)]
 #[wasm_bindgen]
 pub struct Model {
     positions: Vec<f32>,
     indices: Vec<u32>,
-    colors: Vec<f32>,
+    normals: Vec<f32>,
+    uv: Vec<f32>,
+    base_color: Vec<u8>,
+    metallic_roughness: Vec<u8>,
 }
 #[wasm_bindgen]
 impl Model {
@@ -25,8 +29,17 @@ impl Model {
     pub fn indices(&mut self) -> Vec<u32> {
         std::mem::take(&mut self.indices)
     }
-    pub fn colors(&mut self) -> Vec<f32> {
-        std::mem::take(&mut self.colors)
+    pub fn normals(&mut self) -> Vec<f32> {
+        std::mem::take(&mut self.normals)
+    }
+    pub fn uv(&mut self) -> Vec<f32> {
+        std::mem::take(&mut self.uv)
+    }
+    pub fn base_color(&mut self) -> Vec<u8> {
+        std::mem::take(&mut self.base_color)
+    }
+    pub fn metallic_roughness(&mut self) -> Vec<u8> {
+        std::mem::take(&mut self.metallic_roughness)
     }
 }
 
@@ -117,50 +130,54 @@ async fn run(
         "No surface. Try a simpler subject or more sampling steps."
     );
 
-    let mut colors = Vec::new();
+    let mut attrs = Vec::new();
     if texture {
         let w = gpu.load("tex").await?;
         let tex = flow::sample(gpu, &w, &cond, &coords, Some(&shape), "tex", seed, steps).await?;
         gpu.release(w).await;
         let w = gpu.load("texdec").await?;
-        colors = sparse::texture(gpu, &w, &tex, &coords, &geo).await?;
+        attrs = sparse::texture(gpu, &w, &tex, &coords, &geo).await?;
         gpu.free(&tex);
         gpu.release(w).await;
-        // The reference writes base color to an sRGB texture. glTF COLOR_0
-        // is linear, so convert before storing the samples on mesh vertices.
-        for c in &mut colors {
-            *c = if *c <= 0.04045 {
-                *c / 12.92
-            } else {
-                ((*c + 0.055) / 1.055).powf(2.4)
-            };
-        }
     }
     gpu.free(&shape);
     gpu.free(&cond);
     ensure!(
-        geo.positions.iter().chain(&colors).all(|x| x.is_finite()),
+        geo.positions.iter().all(|x| x.is_finite()),
         "Invalid output from WebGPU"
     );
-    if target > 0 {
-        gpu.status("Simplifying mesh");
-        finish::simplify(&mut geo.positions, &mut geo.indices, &mut colors, target);
-        ensure!(
-            !geo.indices.is_empty(),
-            "Try full mesh resolution for this subject."
-        );
-    }
-    gpu.status("Orienting faces");
-    sparse::orient(&mut geo);
+    let keys = if texture {
+        sparse::mesh::expand(&coords, &geo.guide)
+    } else {
+        vec![]
+    };
+    drop(std::mem::take(&mut geo.guide));
+    let status = |s: &str| gpu.status(s);
+    let (p, f) = finish::repair(
+        bytemuck::cast_slice(&geo.positions),
+        bytemuck::cast_slice(&geo.indices),
+        target,
+        status,
+    )?;
+    let mut model = if texture {
+        finish::bake(&p, &f, &geo, &keys, &attrs, status)?
+    } else {
+        Model {
+            normals: finish::normals(&p, &f).into_flattened(),
+            positions: p.into_flattened(),
+            indices: f.into_flattened(),
+            ..Model::default()
+        }
+    };
     // Reference generator frame is Z-up. Rotate to glTF's Y-up frame.
-    for v in geo.positions.chunks_exact_mut(3) {
+    for v in model
+        .positions
+        .chunks_exact_mut(3)
+        .chain(model.normals.chunks_exact_mut(3))
+    {
         let y = v[1];
         v[1] = v[2];
         v[2] = -y;
     }
-    Ok(Model {
-        positions: geo.positions,
-        indices: geo.indices,
-        colors,
-    })
+    Ok(model)
 }

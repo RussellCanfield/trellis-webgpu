@@ -28,13 +28,17 @@ worker.onmessage = async ({ data }: MessageEvent<Job>) => {
     const model = await generate(gpu, rgba, width, height, data.seed, data.steps, data.texture, data.target)
     const positions = model.positions(),
       indices = model.indices()
-    const colors = data.texture ? model.colors() : undefined
+    const normals = model.normals()
+    const maps = data.texture
+      ? { uv: model.uv(), baseColor: model.base_color(), metallicRoughness: model.metallic_roughness() }
+      : undefined
     model.free()
     timings.total = Math.round(performance.now() - start)
-    send({ type: 'done', mesh: { positions, indices, colors, timings } }, [
+    send({ type: 'done', mesh: { positions, indices, normals, maps, timings } }, [
       positions.buffer,
       indices.buffer,
-      ...(colors ? [colors.buffer] : []),
+      normals.buffer,
+      ...(maps ? [maps.uv.buffer, maps.baseColor.buffer, maps.metallicRoughness.buffer] : []),
     ] as Transferable[])
   } catch (e) {
     console.error(e)

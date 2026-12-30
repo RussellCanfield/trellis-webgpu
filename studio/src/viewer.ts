@@ -1,5 +1,7 @@
 import * as T from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
+import type { Asset } from './geometry'
 
 type Mode = 'paint' | 'clay' | 'wire'
 
@@ -12,17 +14,22 @@ export function createViewer(canvas: HTMLCanvasElement, axis: HTMLCanvasElement)
   controls.minDistance = 0.3
   controls.maxDistance = 14
   controls.autoRotateSpeed = 2
-  const paint = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: T.DoubleSide })
+  const room = new RoomEnvironment()
+  const pmrem = new T.PMREMGenerator(renderer)
+  scene.environment = pmrem.fromScene(room).texture
+  scene.environmentIntensity = 0.6
+  pmrem.dispose()
+  room.dispose()
   const clay = new T.MeshStandardMaterial({ color: 0xc6cedd, roughness: 0.65, side: T.DoubleSide })
   const wire = new T.MeshBasicMaterial({ color: 0x364993, wireframe: true })
-  const materials = { paint, clay, wire }
-  const object = new T.Mesh<T.BufferGeometry, T.Material>(new T.BufferGeometry(), paint)
+  const materials = { paint: clay, clay, wire }
+  const object = new T.Mesh<T.BufferGeometry, T.Material>(new T.BufferGeometry(), clay)
   scene.add(object)
   const key = new T.DirectionalLight(0xfff6ee, 2)
   key.position.set(-2, 4, 3)
   const rim = new T.DirectionalLight(0xcde1ff, 2.25)
   rim.position.set(3, 3, -4)
-  scene.add(key, rim, new T.HemisphereLight(0xffffff, 0xe5e6ed, 1.88))
+  scene.add(key, rim, new T.HemisphereLight(0xffffff, 0xe5e6ed, 0.8))
 
   // An antialiased floor grid, fading to the horizon. The soft contact
   // shadow belongs to the view only and is never included in the GLB.
@@ -106,14 +113,15 @@ export function createViewer(canvas: HTMLCanvasElement, axis: HTMLCanvasElement)
   observer.observe(canvas)
   return {
     reset,
-    setModel(geometry: T.BufferGeometry) {
+    setModel({ geometry, material }: Asset) {
+      materials.paint = material
+      object.material = material
       geometry.computeBoundingBox()
       const bounds = geometry.boundingBox!
       const center = bounds.getCenter(new T.Vector3())
       bounds.getSize(size)
       const factor = 1.65 / Math.max(size.x, size.y, size.z)
       size.multiplyScalar(factor)
-      object.geometry.dispose()
       object.geometry = geometry
       object.scale.setScalar(factor)
       object.position.copy(center).multiplyScalar(-factor)

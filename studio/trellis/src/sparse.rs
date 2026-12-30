@@ -1,7 +1,7 @@
 //! TRELLIS.2 512px structure decoder and sparse shape/material decoders.
 //! The dense grid and sparse lattices share one gathered 3D convolution.
 mod kernels;
-mod mesh;
+pub(crate) mod mesh;
 
 use crate::math::{linear, Act};
 use crate::{Gpu, Tensor, Weights};
@@ -339,7 +339,7 @@ pub async fn shape(gpu: &Gpu, w: &Weights, latent: &Tensor, coords: &[u32]) -> R
 }
 
 /// The guided decoder visits exactly the same voxels in the same order:
-/// vertex i receives the base color from its own predicted material voxel i.
+/// RGB, metallic, roughness and opacity per occupied voxel.
 pub async fn texture(
     gpu: &Gpu,
     w: &Weights,
@@ -353,8 +353,8 @@ pub async fn texture(
         "Texture and shape voxel counts differ"
     );
     Ok(features
-        .chunks_exact(6)
-        .flat_map(|p| p[..3].iter().map(|v| (v * 0.5 + 0.5).clamp(0., 1.)))
+        .into_iter()
+        .map(|v| (v * 0.5 + 0.5).clamp(0., 1.))
         .collect())
 }
 

@@ -1,10 +1,10 @@
 // Time the built browser pipeline. Local weights, one fresh browser profile,
-// no network traffic or image uploads. Use elapsed sampler intervals for
-// comparison with the C# build, which has different mesh postprocessing.
+// no network traffic or image uploads. Stop the clock before inspecting the GLB.
 import { chromium } from '@playwright/test'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { cpus, totalmem } from 'node:os'
 import { preview } from 'vite'
+import { inspectGLB } from './inspect-glb.mjs'
 
 const dir = 'test-results/rust'
 await mkdir(dir, { recursive: true })
@@ -32,7 +32,9 @@ try {
     return {
       seed: val('seed'),
       steps: val('steps'),
-      target: val('target'),
+      maxFaces: Number(val('target')),
+      textureSize: document.getElementById('color').checked ? 2048 : 0,
+      smooth: true,
       model: 'TRELLIS.2-4B',
       resolution: 512,
     }
@@ -89,6 +91,7 @@ try {
     samplingSeconds: Object.values(stages).reduce((a, b) => a + b),
     workerSeconds: times.total / 1000,
     wallSeconds,
+    inspection: inspectGLB(glb),
   }
   console.log(report)
   await writeFile(dir + '/report.json', JSON.stringify({ ...report, milestonesMs: times }, null, 2) + '\n')

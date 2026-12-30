@@ -15,7 +15,7 @@ const MISSING: u32 = u32::MAX;
 const DX: u32 = 1 << 20;
 const DY: u32 = 1 << 10;
 const DZ: u32 = 1;
-fn expand(coords: &[u32], guide: &[Vec<u32>]) -> Vec<u32> {
+pub(crate) fn expand(coords: &[u32], guide: &[Vec<u32>]) -> Vec<u32> {
     let mut keys: Vec<_> = coords
         .chunks_exact(3)
         .map(|p| p[0] * DX + p[1] * DY + p[2])
@@ -36,13 +36,13 @@ fn expand(coords: &[u32], guide: &[Vec<u32>]) -> Vec<u32> {
 
 // Open-addressed map using one index per bucket. Compare keys directly
 // in the voxel array instead of keeping a second copy of them.
-struct Grid<'a> {
+pub(crate) struct Grid<'a> {
     keys: &'a [u32],
     index: Vec<u32>,
     shift: u32,
 }
 impl<'a> Grid<'a> {
-    fn new(keys: &'a [u32]) -> Self {
+    pub(crate) fn new(keys: &'a [u32]) -> Self {
         let size = (keys.len() * 2).next_power_of_two();
         let mut grid = Self {
             keys,
@@ -65,7 +65,7 @@ impl<'a> Grid<'a> {
             slot = (slot + 1) & (self.index.len() - 1);
         }
     }
-    fn get(&self, key: u32) -> u32 {
+    pub(crate) fn get(&self, key: u32) -> u32 {
         self.index[self.find(key)]
     }
 }
@@ -126,7 +126,7 @@ pub(super) fn extract(coords: &[u32], h: &[f32], guide: Vec<Vec<u32>>) -> Result
 
 // Link only manifold edges. Group by smaller vertex then compare the
 // other endpoint within the small set of incident edges. Linear storage.
-fn adjacency(f: &[u32], vertices: usize) -> Vec<u32> {
+pub(crate) fn adjacency(f: &[u32], vertices: usize) -> Vec<u32> {
     let mut head = vec![MISSING; vertices];
     let mut next = vec![MISSING; f.len()];
     let mut pair = vec![MISSING; f.len()];

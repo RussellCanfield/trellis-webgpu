@@ -4,6 +4,7 @@
 // the bundled Scout image and the same seven local TRELLIS.2 checkpoints.
 // Only the upstream app and small configuration files are fetched. A fresh
 // profile can use another 11 GB of temporary disk space for its OPFS cache.
+import { inspectGLB } from './inspect-glb.mjs'
 import { chromium } from '@playwright/test'
 import { createReadStream } from 'node:fs'
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
@@ -219,6 +220,7 @@ async function run(context, base) {
   report.vertices = json.accessors[mesh.attributes.POSITION].count
   report.triangles = json.accessors[mesh.indices].count / 3
   report.bytes = glb.length
+  report.inspection = inspectGLB(glb)
   report.stages = {}
   // Use the displayed elapsed times, not the host-only values in stage labels.
   for (const [key, name] of [

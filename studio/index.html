@@ -51,7 +51,7 @@
           <input id="steps" type="range" max="20" min="4" step="1" value="12" />
           <div class="row scale"><span>Faster</span><span>More detail</span></div>
           <div class="row toggle">
-            <label for="color">Generate color</label
+            <label for="color">PBR textures</label
             ><input class="switch" id="color" type="checkbox" role="switch" checked />
           </div>
           <div class="row mesh">
@@ -145,16 +145,17 @@
         result from several angles.
       </p>
       <p>
-        Start with 12 steps. Fewer steps run faster and can lose details. Turn off color to skip the two
-        material stages. Change the seed to try another reconstruction.
+        Start with 12 steps. Fewer steps run faster and can lose details. Turn off PBR textures to skip the
+        two material stages. Change the seed to try another reconstruction.
       </p>
       <p>
         Use desktop Chrome with WebGPU and enough free memory. The first run needs about 11 GB of weights. All
         inference runs locally.
       </p>
       <p>
-        Target triangles controls mesh simplification. Choose Full mesh to retain the raw geometry. Exports
-        include any generated vertex colors. The preview shading does not affect the file.
+        Target triangles controls mesh simplification. Full mesh skips simplification after repair. Exports
+        include the generated base color and metallic-roughness maps. The preview shading does not affect the
+        file.
       </p>
     </dialog>
     <script type="module" src="./src/main.ts"></script>

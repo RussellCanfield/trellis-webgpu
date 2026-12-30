@@ -9,7 +9,8 @@ export type Job = {
 export type Result = {
   positions: Float32Array
   indices: Uint32Array
-  colors?: Float32Array
+  normals: Float32Array
+  maps?: { uv: Float32Array; baseColor: Uint8Array; metallicRoughness: Uint8Array }
   timings: Record<string, number>
 }
 export type Reply =

@@ -1,34 +1,50 @@
-# TRELLIS.2 browser baseline
+# TRELLIS.2 browser benchmark
 
-The Rust/WebGPU build completed the three sampling stages in **127.9 s**, compared with **307.9 s** in the upstream WebGPU build. That is a **2.41× speedup** for the samplers on this input and device. This is one observation per implementation, without a confidence interval. The outputs and final export paths differ.
+Rust/WASM took **152.71 seconds** from Generate to a saved PBR GLB. The upstream C# AOT build took **339.48 seconds** on the same machine. That is a **2.22× end-to-end speedup** for this image, including repair, smoothing, simplification, UV layout, baking and file export.
+
+[Download the measured Rust GLB](../public/scout.glb) · [Input PNG](../public/scout.png) · [Rust report](rust.json) · [Upstream report](upstream.json)
 
 ![Scout reconstructed by the Rust browser build](studio.png)
 
 ## Measured on December 29, 2026
 
-| Stage or output | [Upstream C# AOT](upstream.json) | [Rust/WASM](rust.json) |
+Both runs used the same transparent Scout cutout, local TRELLIS.2-4B checkpoints, 512 px inference, seed 42, 12 steps per sampler, smoothing, a 300,000 triangle target and two 2048 × 2048 PNG maps. Both used WebGPU in headless Chrome 159.0.8154.113 on an Apple M4 Max with 64 GiB unified memory. Each run started with a fresh browser profile. There was one timed production run per implementation, so these numbers do not establish typical performance on other inputs or devices.
+
+| Stage or output | Upstream C# AOT | Rust/WASM |
 | --- | ---: | ---: |
-| Structure sampling | 128.6 s | 55.76 s |
-| Shape sampling | 110.5 s | 43.83 s |
-| Texture sampling | 68.8 s | 28.32 s |
-| **All three samplers** | **307.9 s** | **127.91 s** |
-| Generation through GLB | ~340 s | 140.37 s |
+| Structure sampling | 128.2 s | 54.33 s |
+| Shape sampling | 113.2 s | 44.15 s |
+| Texture sampling | 65.8 s | 28.61 s |
+| **All three samplers** | **307.2 s** | **127.09 s** |
+| **Generate through saved GLB** | **339.48 s** | **152.71 s** |
 | Occupied cells | 3,609 | 3,612 |
-| Exported triangles | 298,488 | 296,716 |
-| Exported vertices | 192,779 | 145,362 |
-| GLB size | 21.95 MB | 8.80 MB |
+| Exported triangles | 298,488 | 300,000 |
+| Exported vertices including seams | 192,779 | 182,011 |
+| GLB size | 21.95 MB | 15.61 MB |
 
-Both runs used headless Google Chrome 159.0.8154.113, Apple M4 Max, 64 GiB unified memory, a fresh browser profile, local checkpoints, and [the same transparent PNG](../public/scout.png). The model was Microsoft TRELLIS.2-4B, 512 px, seed 42, 12 steps per sampler, color enabled, with a 300,000 triangle target. Input preparation bypassed background removal. Network time for fetching checkpoints from the internet was excluded. Each app's own model loading and storage paths are included in the overall elapsed time.
+The 2.42× sampling speedup accounts for most of the time saved. The Rust shaders cache cross-attention keys and values and use tiled projections and streaming attention. Both builds run GPU inference, with differences in shaders, precision, storage and scheduling. The benchmark measures the combined implementation. It cannot isolate the effect of the programming language.
 
-The [upstream demo](https://lostbeard.github.io/SpawnDev.ILGPU.ML/image-to-3d) identified its AOT build as 2026-12-28 08:51:04 UTC. Its displayed generation time was 340 s and completion was observed after 341.47 s with polling. Its individual stage times come from the demo, rounded to 0.1 s. The Rust wall clock starts on Generate and ends when the GLB download is saved. The worker completed in 140.21 s. Each Rust sampling interval runs from the first step notification through the next decoder load request, including synchronization and weight disposal. Initial model setup before the first step falls outside that interval. All milestones are recorded in [rust.json](rust.json).
+**Finishing is slower in Rust.** In the Rust worker, remeshing took 4.23 s, smoothing and simplification 1.58 s, UV layout 0.13 s and baking through transfer preparation 8.45 s. The worker finished at 152.16 s. These stages run on the CPU in WASM. Upstream runs them on the GPU and reported 3.8 s combined before PNG and GLB encoding. The largest opportunity in the Rust finishing path is projecting texels onto nearby source triangles during baking.
 
-### Interpreting the numbers
+## Export checks
 
-- Both implementations run inference on WebGPU. This tests the overall port, including different shaders, storage, precision and scheduling. It cannot isolate a language-only effect of Rust, WASM or C#.
-- The Rust graph caches cross-attention keys and values for each transformer, simplifies unconditional attention, and uses tiled GPU projections and streaming attention. Sparse decoding and mesh construction occupy much less time than sampling. Kernel performance and the number of model evaluations are the main optimization targets.
-- The C# build includes narrow-band remeshing, UV layout, and 2048 px PBR texture baking. Rust exports a simplified mesh with vertex colors. Its smaller file and total time include that tradeoff. The sampler comparison is the more useful performance baseline.
-- Floating-point differences propagate through sampling. The two occupancy counts are close, but they represent different sparse inputs to subsequent stages. There is no equivalence claim for visual quality.
-- [The measured Rust GLB](../public/scout.glb) passed the glTF validator without errors or warnings. An edge count found 12,484 open edges and 8,970 shared edges with inconsistent winding out of 451,316 unique edges. The viewer and export use double-sided materials. Repair before using this as a watertight solid.
+Both GLBs passed the Khronos glTF validator with zero errors and warnings. Both contain normalized UV coordinates, smooth normals, an sRGB base color PNG and a linear PNG with roughness in green and metallic in blue. The [inspection script](../scripts/inspect-glb.mjs) welds exact duplicate positions before counting edges so UV cuts do not appear as holes.
+
+| Check | Upstream C# AOT | Rust/WASM |
+| --- | ---: | ---: |
+| Vertices after welding | 148,357 | 149,658 |
+| Unique edges | 447,310 | 450,000 |
+| Edges with one incident face | 0 | 0 |
+| Edges with more than two faces | 422 | 0 |
+| Two-face edges with inconsistent winding | 2,342 | 0 |
+| Zero-area UV triangles | 0 | 0 |
+| Summed UV triangle area / atlas area | 32.61% | 38.08% |
+
+The Rust repair builds a one-voxel shell, fills enclosed voids, extracts the exterior with marching cubes and checks local connectivity before collapsing edges. Upstream uses its own device remesher and atlas. The occupancy counts also differ slightly. The two outputs have comparable export features, with no claim of identical geometry or appearance. Edge checks alone cannot establish that a model is printable or free of self-intersections.
+
+## Timing boundaries
+
+The clocks include each app’s local weight loading and caching, generation, export and saving the file. They exclude page setup, internet downloads, the optional opaque-photo segmentation and post-run checks. The [upstream demo](https://lostbeard.github.io/SpawnDev.ILGPU.ML/image-to-3d) identified its AOT build as 2026-12-28 08:51:04 UTC. The harness polls its result every 500 ms and uses the displayed sampler times, rounded to 0.1 s. Rust signals completion from the worker and its sampler intervals run from the first step notification through the next decoder load request, including synchronization and weight disposal.
 
 ## Reproduce
 
@@ -39,6 +55,7 @@ npm run models
 npm run bench:upstream -- --probe
 npm run bench:upstream
 npm run bench:rust
+node scripts/inspect-glb.mjs test-results/upstream/scout.glb test-results/rust/scout.glb
 ```
 
 The upstream harness loads the published AOT app and small configuration files. It serves the same verified local weight files with HTTP byte ranges, applies isolation headers, and blocks external browser traffic before loading Scout. It checks the defaults before starting. The published build may change. Compare the build marker in the report before treating a later run as a repeat of this measurement.

@@ -1,6 +1,5 @@
 {
   "published": "https://lostbeard.github.io/SpawnDev.ILGPU.ML/",
-  "build": "2026-12-28 08:51:04 UTC",
   "chrome": "159.0.8154.113",
   "processor": "Apple M4 Max",
   "memoryBytes": 68719476736,
@@ -13,8 +12,8 @@
     "textureSize": 2048,
     "smooth": true
   },
-  "info": "image · 20.9 MB GLB · 340 s total",
-  "previewSeconds": 341.472,
+  "info": "image · 20.9 MB GLB · 339 s total",
+  "previewSeconds": 339.41060954100004,
   "timings": [
     {
       "stage": "image prep",
@@ -30,31 +29,31 @@
     },
     {
       "stage": "ss flow load",
-      "seconds": 0
+      "seconds": 0.1
     },
     {
-      "stage": "ss flow sample (host 128.6 s)",
-      "seconds": 128.6
+      "stage": "ss flow sample (host 128.2 s)",
+      "seconds": 128.2
     },
     {
       "stage": "ss decode (3609 cells of 32^3)",
-      "seconds": 0.7
+      "seconds": 0.6
     },
     {
       "stage": "shape flow weights",
-      "seconds": 4.5
+      "seconds": 3.9
     },
     {
       "stage": "shape flow load",
       "seconds": 0
     },
     {
-      "stage": "shape flow sample (host 110.5 s)",
-      "seconds": 110.5
+      "stage": "shape flow sample (host 113.2 s)",
+      "seconds": 113.2
     },
     {
       "stage": "shape decoder load",
-      "seconds": 1.6
+      "seconds": 1.5
     },
     {
       "stage": "shape decode + mesh (1268709 voxels, 2675682 triangles)",
@@ -62,15 +61,15 @@
     },
     {
       "stage": "tex flow load",
-      "seconds": 4.2
+      "seconds": 4
     },
     {
-      "stage": "tex flow sample (host 68.8 s)",
-      "seconds": 68.8
+      "stage": "tex flow sample (host 65.8 s)",
+      "seconds": 65.8
     },
     {
       "stage": "tex decode",
-      "seconds": 5.8
+      "seconds": 6
     },
     {
       "stage": "remesh on the device: 2847787 band voxels, 4141936 corners -> 4330084 faces",
@@ -82,7 +81,7 @@
     },
     {
       "stage": "simplify on the device 4330084 -> 298488 faces in 30 rounds",
-      "seconds": 1.4
+      "seconds": 1.3
     },
     {
       "stage": "winding, normals and uv atlas on the device (3447 charts, 58%; 1172 triangles flipped; first kernels loaded in 0.0 s)",
@@ -97,37 +96,55 @@
       "seconds": 0.2
     }
   ],
-  "stages": {
-    "Structure": 128.6,
-    "Shape": 110.5,
-    "Texture": 68.8
-  },
-  "samplingSeconds": 307.9,
+  "logs": [
+    "[SpawnDev.ILGPU.ML.Demo] Build: 2026-12-28 08:51:04 UTC",
+    "[WebGPU] f16 probe: f32(f16(23.191122)) = 23.1875, (1 + 2^-10)^2 in f16 = 1.0019541, 1/3 in f16 = 0.33325195 -> not f16 values: this device's native f16 does not round; using emulated f16",
+    "[VRAM] image prep: storage 8 MiB in 2 buffers, staging 0 MiB; largest: Storage#1:6290064B 5 MiB; Storage#10:3145728B 3 MiB;",
+    "[VRAM] dinov3 features: storage 13 MiB in 13 buffers, staging 0 MiB; largest: Storage#1:6290064B 5 MiB; Storage#11:4214784B 4 MiB; Storage#10:3145728B 3 MiB; Storage#738:4B 0 MiB; Storage#737:4B 0 MiB;",
+    "[VRAM] ss flow weights: storage 2485 MiB in 655 buffers, staging 0 MiB; largest: Storage#742:28311552B 27 MiB; Storage#1277:25165824B 24 MiB; Storage#880:25165824B 24 MiB; Storage#1067:25165824B 24 MiB; Storage#878:25165824B 24 MiB;",
+    "[VRAM] ss flow load: storage 2488 MiB in 659 buffers, staging 0 MiB; largest: Storage#742:28311552B 27 MiB; Storage#962:25165824B 24 MiB; Storage#985:25165824B 24 MiB; Storage#983:25165824B 24 MiB; Storage#1277:25165824B 24 MiB;",
+    "[VRAM] ss flow sample (host 128.2 s): storage 2820 MiB in 679 buffers, staging 0 MiB; largest: Storage#1404:134217728B 128 MiB; Storage#1399:75497472B 72 MiB; Storage#742:28311552B 27 MiB; Storage#1004:25165824B 24 MiB; Storage#1069:25165824B 24 MiB;",
+    "[VRAM] ss decode (3609 cells of 32^3): storage 638 MiB in 139 buffers, staging 0 MiB; largest: Storage#1404:134217728B 128 MiB; Storage#1399:75497472B 72 MiB; Storage#1507:28311552B 27 MiB; Storage#1459:28311552B 27 MiB; Storage#1403:25165824B 24 MiB;",
+    "[VRAM] shape flow weights: storage 2485 MiB in 664 buffers, staging 0 MiB; largest: Storage#1542:28311552B 27 MiB; Storage#1636:25165824B 24 MiB; Storage#1930:25165824B 24 MiB; Storage#1932:25165824B 24 MiB; Storage#1951:25165824B 24 MiB;",
+    "[VRAM] shape flow load: storage 2488 MiB in 666 buffers, staging 0 MiB; largest: Storage#1542:28311552B 27 MiB; Storage#1636:25165824B 24 MiB; Storage#1930:25165824B 24 MiB; Storage#1932:25165824B 24 MiB; Storage#1951:25165824B 24 MiB;",
+    "[VRAM] shape flow sample (host 113.2 s): storage 2782 MiB in 681 buffers, staging 0 MiB; largest: Storage#2201:118259712B 112 MiB; Storage#2196:66521088B 63 MiB; Storage#1542:28311552B 27 MiB; Storage#2037:25165824B 24 MiB; Storage#1993:25165824B 24 MiB;",
+    "[VRAM] shape decoder load: storage 926 MiB in 320 buffers, staging 0 MiB; largest: Storage#2239:226492416B 216 MiB; Storage#2207:56623104B 54 MiB; Storage#2215:56623104B 54 MiB; Storage#2311:56623104B 54 MiB; Storage#2223:56623104B 54 MiB;",
+    "[VRAM] shape decode + mesh (1268709 voxels, 2675682 triangles): storage 983 MiB in 329 buffers, staging 0 MiB; largest: Storage#2239:226492416B 216 MiB; Storage#2207:56623104B 54 MiB; Storage#2215:56623104B 54 MiB; Storage#2223:56623104B 54 MiB; Storage#2311:56623104B 54 MiB;",
+    "[VRAM] tex flow load: storage 2546 MiB in 678 buffers, staging 0 MiB; largest: Storage#2603:32108184B 30 MiB; Storage#2605:28311552B 27 MiB; Storage#2678:25165824B 24 MiB; Storage#3077:25165824B 24 MiB; Storage#2722:25165824B 24 MiB;",
+    "[VRAM] tex flow sample (host 65.8 s): storage 2841 MiB in 693 buffers, staging 0 MiB; largest: Storage#3266:118259712B 112 MiB; Storage#3261:66521088B 63 MiB; Storage#2603:32108184B 30 MiB; Storage#2605:28311552B 27 MiB; Storage#3037:25165824B 24 MiB;",
+    "[VRAM] tex decode: storage 1070 MiB in 325 buffers, staging 0 MiB; largest: Storage#3307:226492416B 216 MiB; Storage#3377:56623104B 54 MiB; Storage#3291:56623104B 54 MiB; Storage#3299:56623104B 54 MiB; Storage#3283:56623104B 54 MiB;",
+    "[VRAM] remesh on the device: 2847787 band voxels, 4141936 corners -> 4330084 faces: storage 277 MiB in 34 buffers, staging 0 MiB; largest: Storage#3658:65357276B 62 MiB; Storage#3719:51961008B 49 MiB; Storage#2603:32108184B 30 MiB; Storage#3652:32108184B 30 MiB; Storage#3647:30449016B 29 MiB;",
+    "[VRAM] mesh denoised on the device (4 rounds): storage 277 MiB in 34 buffers, staging 0 MiB; largest: Storage#3658:65357276B 62 MiB; Storage#3719:51961008B 49 MiB; Storage#2603:32108184B 30 MiB; Storage#3652:32108184B 30 MiB; Storage#3647:30449016B 29 MiB;",
+    "[VRAM] simplify on the device 4330084 -> 298488 faces in 30 rounds: storage 282 MiB in 36 buffers, staging 0 MiB; largest: Storage#3658:65357276B 62 MiB; Storage#3719:51961008B 49 MiB; Storage#2603:32108184B 30 MiB; Storage#3652:32108184B 30 MiB; Storage#3647:30449016B 29 MiB;",
+    "[VRAM] winding, normals and uv atlas on the device (3447 charts, 58%; 1172 triangles flipped; first kernels loaded in 0.0 s): storage 292 MiB in 41 buffers, staging 0 MiB; largest: Storage#3658:65357276B 62 MiB; Storage#3719:51961008B 49 MiB; Storage#2603:32108184B 30 MiB; Storage#3652:32108184B 30 MiB; Storage#3647:30449016B 29 MiB;",
+    "[VRAM] texture bake: storage 292 MiB in 41 buffers, staging 0 MiB; largest: Storage#3658:65357276B 62 MiB; Storage#3719:51961008B 49 MiB; Storage#2603:32108184B 30 MiB; Storage#3652:32108184B 30 MiB; Storage#3647:30449016B 29 MiB;",
+    "[VRAM] png + glb: storage 292 MiB in 45 buffers, staging 9 MiB; largest: Storage#3658:65357276B 62 MiB; Storage#3719:51961008B 49 MiB; Storage#2603:32108184B 30 MiB; Storage#3652:32108184B 30 MiB; Storage#3647:30449016B 29 MiB;"
+  ],
+  "wallSeconds": 339.48096891600005,
   "vertices": 192779,
   "triangles": 298488,
-  "bytes": 21950760,
-  "logs": [
-    "0.41 log [SpawnDev.ILGPU.ML.Demo] Build: 2026-12-28 08:51:04 UTC",
-    "1.01 log [WebGPU] f16 probe: f32(f16(23.191122)) = 23.1875, (1 + 2^-10)^2 in f16 = 1.0019541, 1/3 in f16 = 0.33325195 -> not f16 values: this device's native f16 does not round; using emulated f16",
-    "1.90 log [VRAM] image prep: storage 8 MiB in 2 buffers, staging 0 MiB; largest: Storage#1:6290064B 5 MiB; Storage#10:3145728B 3 MiB;",
-    "3.85 log [VRAM] dinov3 features: storage 13 MiB in 13 buffers, staging 0 MiB; largest: Storage#1:6290064B 5 MiB; Storage#11:4214784B 4 MiB; Storage#10:3145728B 3 MiB; Storage#738:4B 0 MiB; Storage#737:4B 0 MiB;",
-    "7.83 log [VRAM] ss flow weights: storage 2485 MiB in 655 buffers, staging 0 MiB; largest: Storage#742:28311552B 27 MiB; Storage#1277:25165824B 24 MiB; Storage#880:25165824B 24 MiB; Storage#1067:25165824B 24 MiB; Storage#878:25165824B 24 MiB;",
-    "7.85 log [VRAM] ss flow load: storage 2488 MiB in 659 buffers, staging 0 MiB; largest: Storage#742:28311552B 27 MiB; Storage#962:25165824B 24 MiB; Storage#985:25165824B 24 MiB; Storage#983:25165824B 24 MiB; Storage#1277:25165824B 24 MiB;",
-    "136.40 log [VRAM] ss flow sample (host 128.6 s): storage 2820 MiB in 679 buffers, staging 0 MiB; largest: Storage#1404:134217728B 128 MiB; Storage#1399:75497472B 72 MiB; Storage#742:28311552B 27 MiB; Storage#1004:25165824B 24 MiB; Storage#1069:25165824B 24 MiB;",
-    "137.09 log [VRAM] ss decode (3609 cells of 32^3): storage 638 MiB in 139 buffers, staging 0 MiB; largest: Storage#1404:134217728B 128 MiB; Storage#1399:75497472B 72 MiB; Storage#1507:28311552B 27 MiB; Storage#1459:28311552B 27 MiB; Storage#1403:25165824B 24 MiB;",
-    "141.55 log [VRAM] shape flow weights: storage 2485 MiB in 664 buffers, staging 0 MiB; largest: Storage#1542:28311552B 27 MiB; Storage#1636:25165824B 24 MiB; Storage#1930:25165824B 24 MiB; Storage#1932:25165824B 24 MiB; Storage#1951:25165824B 24 MiB;",
-    "141.56 log [VRAM] shape flow load: storage 2488 MiB in 666 buffers, staging 0 MiB; largest: Storage#1542:28311552B 27 MiB; Storage#1636:25165824B 24 MiB; Storage#1930:25165824B 24 MiB; Storage#1932:25165824B 24 MiB; Storage#1951:25165824B 24 MiB;",
-    "252.07 log [VRAM] shape flow sample (host 110.5 s): storage 2782 MiB in 681 buffers, staging 0 MiB; largest: Storage#2201:118259712B 112 MiB; Storage#2196:66521088B 63 MiB; Storage#1542:28311552B 27 MiB; Storage#2037:25165824B 24 MiB; Storage#1993:25165824B 24 MiB;",
-    "253.64 log [VRAM] shape decoder load: storage 926 MiB in 320 buffers, staging 0 MiB; largest: Storage#2239:226492416B 216 MiB; Storage#2207:56623104B 54 MiB; Storage#2215:56623104B 54 MiB; Storage#2311:56623104B 54 MiB; Storage#2223:56623104B 54 MiB;",
-    "257.91 log [VRAM] shape decode + mesh (1268709 voxels, 2675682 triangles): storage 983 MiB in 329 buffers, staging 0 MiB; largest: Storage#2239:226492416B 216 MiB; Storage#2207:56623104B 54 MiB; Storage#2215:56623104B 54 MiB; Storage#2223:56623104B 54 MiB; Storage#2311:56623104B 54 MiB;",
-    "262.10 log [VRAM] tex flow load: storage 2546 MiB in 678 buffers, staging 0 MiB; largest: Storage#2603:32108184B 30 MiB; Storage#2605:28311552B 27 MiB; Storage#2678:25165824B 24 MiB; Storage#3077:25165824B 24 MiB; Storage#2722:25165824B 24 MiB;",
-    "330.88 log [VRAM] tex flow sample (host 68.8 s): storage 2841 MiB in 693 buffers, staging 0 MiB; largest: Storage#3266:118259712B 112 MiB; Storage#3261:66521088B 63 MiB; Storage#2603:32108184B 30 MiB; Storage#2605:28311552B 27 MiB; Storage#3037:25165824B 24 MiB;",
-    "336.68 log [VRAM] tex decode: storage 1070 MiB in 325 buffers, staging 0 MiB; largest: Storage#3307:226492416B 216 MiB; Storage#3377:56623104B 54 MiB; Storage#3291:56623104B 54 MiB; Storage#3299:56623104B 54 MiB; Storage#3283:56623104B 54 MiB;",
-    "337.97 log [VRAM] remesh on the device: 2847787 band voxels, 4141936 corners -> 4330084 faces: storage 277 MiB in 34 buffers, staging 0 MiB; largest: Storage#3658:65357276B 62 MiB; Storage#3719:51961008B 49 MiB; Storage#2603:32108184B 30 MiB; Storage#3652:32108184B 30 MiB; Storage#3647:30449016B 29 MiB;",
-    "338.13 log [VRAM] mesh denoised on the device (4 rounds): storage 277 MiB in 34 buffers, staging 0 MiB; largest: Storage#3658:65357276B 62 MiB; Storage#3719:51961008B 49 MiB; Storage#2603:32108184B 30 MiB; Storage#3652:32108184B 30 MiB; Storage#3647:30449016B 29 MiB;",
-    "339.48 log [VRAM] simplify on the device 4330084 -> 298488 faces in 30 rounds: storage 282 MiB in 36 buffers, staging 0 MiB; largest: Storage#3658:65357276B 62 MiB; Storage#3719:51961008B 49 MiB; Storage#2603:32108184B 30 MiB; Storage#3652:32108184B 30 MiB; Storage#3647:30449016B 29 MiB;",
-    "340.17 log [VRAM] winding, normals and uv atlas on the device (3447 charts, 58%; 1172 triangles flipped; first kernels loaded in 0.0 s): storage 292 MiB in 41 buffers, staging 0 MiB; largest: Storage#3658:65357276B 62 MiB; Storage#3719:51961008B 49 MiB; Storage#2603:32108184B 30 MiB; Storage#3652:32108184B 30 MiB; Storage#3647:30449016B 29 MiB;",
-    "340.48 log [VRAM] texture bake: storage 292 MiB in 41 buffers, staging 0 MiB; largest: Storage#3658:65357276B 62 MiB; Storage#3719:51961008B 49 MiB; Storage#2603:32108184B 30 MiB; Storage#3652:32108184B 30 MiB; Storage#3647:30449016B 29 MiB;",
-    "340.69 log [VRAM] png + glb: storage 292 MiB in 45 buffers, staging 9 MiB; largest: Storage#3658:65357276B 62 MiB; Storage#3719:51961008B 49 MiB; Storage#2603:32108184B 30 MiB; Storage#3652:32108184B 30 MiB; Storage#3647:30449016B 29 MiB;"
-  ]
+  "bytes": 21947860,
+  "stages": {
+    "Structure": 128.2,
+    "Shape": 113.2,
+    "Texture": 65.8
+  },
+  "samplingSeconds": 307.2,
+  "inspection": {
+    "baseColor": [
+      2048,
+      2048
+    ],
+    "metallicRoughness": [
+      2048,
+      2048
+    ],
+    "uvArea": 0.32605,
+    "zeroAreaUV": 0,
+    "weldedVertices": 148357,
+    "edges": 447310,
+    "boundary": 0,
+    "nonManifold": 422,
+    "inconsistent": 2342
+  }
 }
